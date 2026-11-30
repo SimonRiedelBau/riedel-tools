@@ -787,24 +787,116 @@ $('dDel').onclick=async()=>{ const r=editRow; if(!r) return;
 // Export: Excel und ZIP mit Ordnerstruktur
 // =====================================================================
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('Bibliothek nicht geladen')); document.head.appendChild(s); }); }
-async function xlsxLib(){ if(!window.XLSX) await loadScript('../stahllisten/vendor/xlsx.full.min.js'); return window.XLSX; }
+let xlsxP=null;
+function xlsxLib(){ return xlsxP||(xlsxP=window.ExcelJS?Promise.resolve(window.ExcelJS):loadScript('../stahllisten/vendor/exceljs.min.js').then(()=>window.ExcelJS).catch(e=>{ xlsxP=null; throw e; })); }
 const sorted=list=>[...list].sort((a,b)=>artSort(artKey(a),artKey(b))||berSort(a.bereich||'',b.bereich||'')||nrSort(a,b));
 const zipPath=r=>`${dirSafe(artName(artKey(r)))}/${dirSafe(r.bereich||'Ohne Bereich')}/${dirSafe(r.datei_name||safeName(r.nr))}`;
+async function logoBuf(){ try{ const res=await fetch('../assets/logo-riedel.png'); if(!res.ok) return null; return await res.arrayBuffer(); }catch(e){ return null; } }
+// Planliste als gegliederte Excel: Planart (Überkategorie) → Bereich → Pläne, farbiger Planstand, ein-/ausklappbar, druckfertig
 async function buildXlsx(list){
-  const X=await xlsxLib(); const SN={F:'Freigegeben',V:'Vorabzug',O:'offen'};
-  const head=['Planart','Bereich','Plan-Nr.','Index','Planstand','Titel','Datei','Größe MB','Abgelegt am','Abgelegt von','Frühere Indizes','Ablage im ZIP'];
-  const data=sorted(list).map(r=>[artName(artKey(r)),r.bereich,r.nr,r.idx,SN[standKey(r)],r.titel,r.datei_name,r.datei_groesse?Math.round(r.datei_groesse/1048576*10)/10:null,r.hochgeladen_am?new Date(r.hochgeladen_am):null,r.hochgeladen_mail,(r.verlauf||[]).map(v=>(v.idx||'–')+(v.stand?' '+v.stand:'')+' ('+fmtD(v.hochgeladen_am)+')').join(', '),zipPath(r)]);
-  const n={F:0,V:0,O:0}; list.forEach(r=>n[standKey(r)]++);
-  const ws=X.utils.aoa_to_sheet([[`Planliste – ${project.name}`],[`Stand ${fmtDT(new Date())} · ${list.length} Pläne · ${n.F} freigegeben · ${n.V} Vorabzug · ${n.O} offen`],[],head,...data],{cellDates:true});
-  ws['!cols']=[24,22,30,7,12,40,40,9,16,24,30,50].map(w=>({wch:w}));
-  ws['!autofilter']={ref:X.utils.encode_range({s:{r:3,c:0},e:{r:3+data.length,c:head.length-1}})};
-  for(let i=0;i<data.length;i++){ const a=X.utils.encode_cell({r:4+i,c:8}); if(ws[a]) ws[a].z='dd.mm.yyyy hh:mm'; }
-  const hist=[['Plan-Nr.','Index','Planstand','Datei','Abgelegt am','Abgelegt von','Ersetzt am','Ersetzt von']];
-  sorted(list).forEach(r=>{ hist.push([r.nr,r.idx,SN[standKey(r)]+' (aktuell)',r.datei_name,r.hochgeladen_am?new Date(r.hochgeladen_am):null,r.hochgeladen_mail,null,null]);
-    (r.verlauf||[]).forEach(v=>hist.push([r.nr,v.idx,v.stand==='V'?'Vorabzug':v.stand==='F'?'Freigabe':'offen',v.datei_name,v.hochgeladen_am?new Date(v.hochgeladen_am):null,v.hochgeladen_mail,v.ersetzt_am?new Date(v.ersetzt_am):null,v.ersetzt_mail])); });
-  const ws2=X.utils.aoa_to_sheet(hist,{cellDates:true}); ws2['!cols']=[30,7,18,40,16,24,16,24].map(w=>({wch:w}));
-  const wb=X.utils.book_new(); X.utils.book_append_sheet(wb,ws,'Planliste'); X.utils.book_append_sheet(wb,ws2,'Indexverlauf');
-  return new Uint8Array(X.write(wb,{type:'array',bookType:'xlsx'}));
+  const ExcelJS=await xlsxLib(), now=new Date();
+  const wb=new ExcelJS.Workbook(); wb.creator='Riedel-Tools Planliste'; wb.created=now;
+  const INK='FF1D2124', RED='FFC4000B', GREY='FF8A9095', MUTED='FF5F666B', SOFT='FFECEDEB', SOFT2='FFF5F6F4', RULE='FFCDD0CF', WHITE='FFFFFFFF';
+  const ST={F:{t:'Freigegeben',c:'FF2E7D4F',bg:'FFE0EFE5'},V:{t:'Vorabzug',c:'FF6E3FA3',bg:'FFECE4F5'},O:{t:'offen',c:'FF5F666B',bg:'FFECEDEB'}};
+  const font={name:'Arial',size:10,color:{argb:INK}};
+  const solid=a=>({type:'pattern',pattern:'solid',fgColor:{argb:a}});
+  const thin={style:'thin',color:{argb:RULE}};
+  const cnt=rs=>{ const n={F:0,V:0,O:0}; rs.forEach(r=>n[standKey(r)]++); return n; };
+  const cntTxt=(rs,n=cnt(rs))=>`${rs.length} ${rs.length===1?'Plan':'Pläne'} · ${n.F} freigegeben · ${n.V} Vorabzug${n.O?' · '+n.O+' offen':''}`;
+  const logo=await logoBuf(), logoId=logo?wb.addImage({buffer:logo,extension:'png'}):null;
+  const total=cnt(list);
+  // Gliederungsebene setzen; ExcelJS würde sonst alle Gruppen zugeklappt speichern
+  const lvl=(row,n)=>{ row.outlineLevel=n; Object.defineProperty(row,'collapsed',{value:false}); };
+  const head=(ws,title,ncol,hdr)=>{
+    const L=String.fromCharCode(64+ncol);
+    ws.getRow(1).height=30;
+    ws.getCell('A1').value=title; ws.getCell('A1').font={name:'Arial',size:18,bold:true,color:{argb:INK}};
+    ws.getCell('A2').value=[project.name,project.sub].filter(Boolean).join(' · '); ws.getCell('A2').font={...font,color:{argb:MUTED}};
+    ws.getCell('A3').value=`Stand ${fmtDT(now)}${me?' · erstellt von '+me:''} · ${cntTxt(list,total)}`; ws.getCell('A3').font={...font,size:9,color:{argb:GREY}};
+    for(let i=1;i<=ncol;i++) ws.getRow(3).getCell(i).border={bottom:{style:'medium',color:{argb:RED}}};
+    if(logoId!=null) ws.addImage(logoId,{tl:{col:ncol-0.75,row:0.15},ext:{width:46,height:46},editAs:'oneCell'});
+    const hr=ws.getRow(5); hdr.forEach((h,i)=>{ const c=hr.getCell(i+1); c.value=h.h; c.font={name:'Arial',size:10,bold:true,color:{argb:WHITE}}; c.fill=solid(INK);
+      c.alignment={vertical:'middle',horizontal:h.al||'left',wrapText:true}; c.border={right:{style:'thin',color:{argb:'FF3A4045'}}}; });
+    hr.height=24; ws.columns.forEach((col,i)=>{ col.width=hdr[i].w; });
+    ws.views=[{state:'frozen',ySplit:5,showGridLines:false}];
+    ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'5:5',margins:{left:0.4,right:0.4,top:0.5,bottom:0.6,header:0.25,footer:0.3}};
+    ws.headerFooter={oddFooter:`&L&8${String(project.name).replace(/&/g,'&&')} · Planliste&C&8Stand ${fmtD(now)}&R&8Seite &P von &N`};
+    return L; };
+
+  // ---------- Blatt 1: Planliste, gegliedert ----------
+  const cols=[{h:'Plan-Nr.',w:34},{h:'Index',w:8,al:'center'},{h:'Planstand',w:14,al:'center'},{h:'Titel',w:48},{h:'Abgelegt am',w:16,al:'center'},{h:'Abgelegt von',w:26},{h:'Frühere Indizes',w:30},{h:'Datei',w:42}];
+  const NC=cols.length;
+  const ws=wb.addWorksheet('Planliste',{properties:{outlineProperties:{summaryBelow:false}}});
+  ws.columns=cols.map(()=>({})); ws.properties.outlineLevelRow=2;
+  head(ws,'Planliste',NC,cols);
+  const groups=new Map(); sorted(list).forEach(r=>{ const a=artKey(r); if(!groups.has(a)) groups.set(a,new Map()); const g=groups.get(a), b=r.bereich||''; if(!g.has(b)) g.set(b,[]); g.get(b).push(r); });
+  const band=(row,txt,sub,top)=>{ ws.mergeCells(row.number,1,row.number,NC);
+    // Schrift als Zellformat (nicht Rich Text), damit Excel die Farbe sicher übernimmt: weiß auf dunkel bzw. dunkel auf hellgrau
+    const c=row.getCell(1); c.value=txt+'   –   '+sub;
+    c.alignment={vertical:'middle',indent:top?0:1};
+    for(let i=1;i<=NC;i++){ const x=row.getCell(i); x.fill=solid(top?INK:'FFDFE1DF');
+      x.font=top?{name:'Arial',size:12,bold:true,color:{argb:WHITE}}:{name:'Arial',size:10,bold:true,color:{argb:INK}};
+      x.border=top?{left:i===1?{style:'thick',color:{argb:RED}}:undefined}:{bottom:thin,left:i===1?{style:'thick',color:{argb:GREY}}:undefined}; }
+    row.height=top?22:18; };
+  let gi=0;
+  for(const [a,byB] of groups){
+    const all=[...byB.values()].flat();
+    if(gi++) ws.addRow([]).height=8;
+    band(ws.addRow([]),artName(a).toUpperCase(),cntTxt(all),true);
+    const showB=byB.size>1||[...byB.keys()][0]!=='';
+    for(const [b,rs] of byB){
+      if(showB){ const br=ws.addRow([]); band(br,b||'Ohne Bereich',cntTxt(rs),false); lvl(br,1); }
+      rs.forEach((r,i)=>{ const k=standKey(r);
+        const row=ws.addRow([r.nr,r.idx||'–',ST[k].t,r.titel||'',r.hochgeladen_am?new Date(r.hochgeladen_am):null,r.hochgeladen_mail||'',
+          (r.verlauf||[]).map(v=>(v.idx||'–')+(v.stand?' '+v.stand:'')+' ('+fmtD(v.hochgeladen_am)+')').join(', '),r.datei_name||'']);
+        lvl(row,showB?2:1);
+        row.eachCell({includeEmpty:true},(c,n)=>{ c.font=font; c.border={bottom:thin}; c.alignment={vertical:'top',horizontal:cols[n-1].al||'left',wrapText:n===4||n===7,indent:n===1?(showB?2:1):0};
+          if(k==='V') c.fill=solid('FFF7F3FB'); else if(i%2) c.fill=solid(SOFT2); });
+        row.getCell(1).font={...font,bold:true};
+        const sc=row.getCell(3); sc.fill=solid(ST[k].bg); sc.font={...font,bold:true,color:{argb:ST[k].c}};
+        row.getCell(5).numFmt='dd.mm.yyyy hh:mm';
+        [6,7,8].forEach(n=>row.getCell(n).font={...font,size:9,color:{argb:MUTED}}); });
+    }
+  }
+  ws.addRow([]);
+  const leg=ws.addRow(['Legende:','',ST.F.t,'freigegeben zur Ausführung']); leg.getCell(1).font={...font,bold:true};
+  const lg=(row,k)=>{ const c=row.getCell(3); c.fill=solid(ST[k].bg); c.font={...font,bold:true,color:{argb:ST[k].c}}; c.alignment={horizontal:'center'}; row.getCell(4).font={...font,size:9,color:{argb:MUTED}}; };
+  lg(leg,'F'); lg(ws.addRow(['','',ST.V.t,'Vorabzug – nicht zur Ausführung (Zeile lila hinterlegt)']),'V'); lg(ws.addRow(['','',ST.O.t,'Planstand nicht erkannt']),'O');
+  const nt=ws.addRow(['Gliederung: Planart → Bereich (Bauteil · Ebene, von der Gründung nach oben) → Plan-Nr. Mit den Ziffern 1 / 2 / 3 links oben lassen sich die Ebenen ein- und ausklappen.']);
+  nt.getCell(1).font={...font,size:9,italic:true,color:{argb:GREY}};
+
+  // ---------- Blatt 2: Übersicht je Planart ----------
+  const oc=[{h:'Planart',w:34},{h:'Bereich',w:34},{h:'Pläne',w:10,al:'right'},{h:'Freigegeben',w:13,al:'right'},{h:'Vorabzug',w:12,al:'right'},{h:'offen',w:10,al:'right'},{h:'Anteil freigegeben',w:22}];
+  const wo=wb.addWorksheet('Übersicht',{properties:{outlineProperties:{summaryBelow:false}}}); wo.columns=oc.map(()=>({})); wo.properties.outlineLevelRow=1;
+  head(wo,'Planliste – Übersicht',oc.length,oc);
+  const bar=(n,t)=>{ const p=t?n/t:0, k=Math.round(p*10); return '█'.repeat(k)+'░'.repeat(10-k)+'  '+Math.round(p*100)+' %'; };
+  const oRow=(vals,rs,lv)=>{ const n=cnt(rs), row=wo.addRow([...vals,rs.length,n.F,n.V,n.O,bar(n.F,rs.length)]);
+    row.eachCell({includeEmpty:true},(c,i)=>{ c.font={...font,bold:lv===0}; c.border={bottom:thin}; c.alignment={horizontal:oc[i-1].al||'left',indent:i===2&&lv?1:0};
+      if(lv===0) c.fill=solid(SOFT); });
+    row.getCell(4).font={...font,bold:lv===0,color:{argb:ST.F.c}}; row.getCell(5).font={...font,bold:lv===0,color:{argb:ST.V.c}}; row.getCell(6).font={...font,bold:lv===0,color:{argb:ST.O.c}};
+    row.getCell(7).font={name:'Consolas',size:9,color:{argb:ST.F.c}};
+    if(lv) lvl(row,1); return row; };
+  for(const [a,byB] of groups){ const all=[...byB.values()].flat(); oRow([artName(a),''],all,0);
+    if(byB.size>1||[...byB.keys()][0]!=='') for(const [b,rs] of byB) oRow(['',b||'Ohne Bereich'],rs,1); }
+  const tr=wo.addRow(['Gesamt','',list.length,total.F,total.V,total.O,bar(total.F,list.length)]);
+  tr.eachCell({includeEmpty:true},(c,i)=>{ c.font={...font,bold:true}; c.border={top:{style:'medium',color:{argb:INK}}}; c.alignment={horizontal:oc[i-1].al||'left'}; });
+  tr.getCell(7).font={name:'Consolas',size:9,bold:true,color:{argb:ST.F.c}};
+
+  // ---------- Blatt 3: Indexverlauf ----------
+  const hc=[{h:'Plan-Nr.',w:34},{h:'Index',w:8,al:'center'},{h:'Planstand',w:20,al:'center'},{h:'Datei',w:42},{h:'Abgelegt am',w:16,al:'center'},{h:'Abgelegt von',w:26},{h:'Ersetzt am',w:16,al:'center'},{h:'Ersetzt von',w:26}];
+  const wh=wb.addWorksheet('Indexverlauf'); wh.columns=hc.map(()=>({}));
+  head(wh,'Planliste – Indexverlauf',hc.length,hc);
+  sorted(list).forEach((r,pi)=>{
+    const vs=[{...r,aktuell:true},...(r.verlauf||[])];
+    vs.forEach((v,j)=>{ const k=v.stand==='F'?'F':v.stand==='V'?'V':'O';
+      const row=wh.addRow([j?'':r.nr,v.idx||'–',ST[k].t+(v.aktuell?' (aktuell)':''),v.datei_name||'',v.hochgeladen_am?new Date(v.hochgeladen_am):null,v.hochgeladen_mail||'',v.ersetzt_am?new Date(v.ersetzt_am):null,v.ersetzt_mail||'']);
+      row.eachCell({includeEmpty:true},(c,n)=>{ c.font=v.aktuell?{...font}:{...font,color:{argb:GREY}}; c.alignment={horizontal:hc[n-1].al||'left'};
+        c.border={bottom:j===vs.length-1?{style:'thin',color:{argb:GREY}}:{style:'hair',color:{argb:RULE}}}; if(pi%2) c.fill=solid(SOFT2); });
+      row.getCell(1).font={...font,bold:true};
+      if(v.aktuell){ const sc=row.getCell(3); sc.fill=solid(ST[k].bg); sc.font={...font,bold:true,color:{argb:ST[k].c}}; }
+      [5,7].forEach(n=>row.getCell(n).numFmt='dd.mm.yyyy hh:mm'); });
+  });
+  return new Uint8Array(await wb.xlsx.writeBuffer());
 }
 function download(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }
 const stamp=()=>{ const d=new Date(); return d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'); };
