@@ -831,10 +831,11 @@ async function buildXlsx(list){
   head(ws,'Planliste',NC,cols);
   const groups=new Map(); sorted(list).forEach(r=>{ const a=artKey(r); if(!groups.has(a)) groups.set(a,new Map()); const g=groups.get(a), b=r.bereich||''; if(!g.has(b)) g.set(b,[]); g.get(b).push(r); });
   const band=(row,txt,sub,top)=>{ ws.mergeCells(row.number,1,row.number,NC);
-    const c=row.getCell(1); c.value={richText:[{text:txt,font:top?{name:'Arial',size:12,bold:true,color:{argb:WHITE}}:{name:'Arial',size:10,bold:true,color:{argb:INK}}},
-      {text:'   '+sub,font:top?{name:'Arial',size:9,color:{argb:'FFDADDDC'}}:{name:'Arial',size:9,color:{argb:MUTED}}}]};
+    // Schrift als Zellformat (nicht Rich Text), damit Excel die Farbe sicher übernimmt: weiß auf dunkel bzw. dunkel auf hellgrau
+    const c=row.getCell(1); c.value=txt+'   –   '+sub;
     c.alignment={vertical:'middle',indent:top?0:1};
-    for(let i=1;i<=NC;i++){ const x=row.getCell(i); x.fill=solid(top?'FF3A4045':SOFT);
+    for(let i=1;i<=NC;i++){ const x=row.getCell(i); x.fill=solid(top?INK:'FFDFE1DF');
+      x.font=top?{name:'Arial',size:12,bold:true,color:{argb:WHITE}}:{name:'Arial',size:10,bold:true,color:{argb:INK}};
       x.border=top?{left:i===1?{style:'thick',color:{argb:RED}}:undefined}:{bottom:thin,left:i===1?{style:'thick',color:{argb:GREY}}:undefined}; }
     row.height=top?22:18; };
   let gi=0;
