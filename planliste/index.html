@@ -15,12 +15,12 @@
   --ink:var(--rb-ink,#1D2124); --muted:var(--rb-muted,#5F666B); --grey:var(--rb-grey,#8A9095); --red:var(--rb-red,#FF0000); --red-ink:var(--rb-red-ink,#C4000B);
   --red-soft:var(--rb-red-soft,#FBE3E1); --ok:var(--rb-ok,#2E7D4F); --ok-soft:var(--rb-ok-soft,#E0EFE5);
   --warn:var(--rb-warn,#B25E00); --warn-soft:var(--rb-warn-soft,#F6E9D8); --info:var(--rb-info,#2F5F8A); --info-soft:var(--rb-info-soft,#E1EAF2);
-  --vorab:var(--rb-c-purple,#6E3FA3); --vorab-soft:#ECE4F5;
+  --vorab:var(--rb-c-purple,#6E3FA3); --vorab-soft:#ECE4F5; --pruef:#B25E00; --pruef-soft:#F6E9D8;
   --sans:var(--rb-sans,"Barlow",system-ui,sans-serif); --cond:var(--rb-cond,"Barlow Condensed","Arial Narrow",sans-serif);
   box-sizing:border-box;
 }
-@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){ --vorab-soft:#2C2238; } }
-:root[data-theme="dark"]{ --vorab-soft:#2C2238; }
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){ --vorab-soft:#2C2238; --pruef:#E0A050; --pruef-soft:#3A2A16; } }
+:root[data-theme="dark"]{ --vorab-soft:#2C2238; --pruef:#E0A050; --pruef-soft:#3A2A16; }
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans)}
 .wrap{max-width:1240px;margin:0 auto;padding:22px 20px 60px}
@@ -67,11 +67,11 @@ pre.sql{max-height:320px;overflow:auto;background:var(--bg);border:1px solid var
 .report li small{color:var(--muted)}
 
 /* ---------- Übersicht ---------- */
-.sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .tile{background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--ink);padding:12px 14px;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .tile:hover{background:var(--soft)}
 .tile[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:-2px}
-.tile.f{border-left-color:var(--ok)}.tile.v{border-left-color:var(--vorab)}.tile.o{border-left-color:var(--grey)}.tile.n{border-left-color:var(--info)}
+.tile.f{border-left-color:var(--ok)}.tile.v{border-left-color:var(--vorab)}.tile.o{border-left-color:var(--grey)}.tile.p{border-left-color:var(--pruef)}.tile.n{border-left-color:var(--info)}
 .tile h3{font:600 12px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
 .tile .v{font:700 30px/1 var(--cond)}
 .tile p{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
@@ -84,7 +84,7 @@ pre.sql{max-height:320px;overflow:auto;background:var(--bg);border:1px solid var
 .arow .bar{display:flex;height:14px;background:var(--soft);gap:2px}
 .arow .bar i{display:block;height:100%}
 .arow .n{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.c-f{background:var(--ok)}.c-v{background:var(--vorab)}.c-o{background:var(--grey)}
+.c-f{background:var(--ok)}.c-v{background:var(--vorab)}.c-o{background:var(--grey)}.c-p{background:var(--pruef)}
 
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .filters select,.filters input{font:inherit;font-size:14px;padding:8px 9px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);min-width:0}
@@ -110,6 +110,8 @@ table.pl td{padding:7px 10px;border-bottom:1px solid var(--soft);vertical-align:
 table.pl tr:last-child td{border-bottom:0}
 table.pl tr.vz td{background:var(--vorab-soft)}
 table.pl tr.vz td:first-child{box-shadow:inset 4px 0 0 var(--vorab)}
+table.pl tr.pz td{background:var(--pruef-soft)}
+table.pl tr.pz td:first-child{box-shadow:inset 4px 0 0 var(--pruef)}
 table.pl tr.fz td:first-child{box-shadow:inset 4px 0 0 var(--ok)}
 table.pl tr.oz td:first-child{box-shadow:inset 4px 0 0 var(--grey)}
 table.pl .nr{font-weight:600;white-space:nowrap}
@@ -121,6 +123,7 @@ table.pl .ac{text-align:right;white-space:nowrap}
 table.pl .ac .btn+.btn{margin-left:4px}
 .tag{display:inline-block;font:700 11px/1 var(--sans);padding:4px 6px;letter-spacing:.03em;white-space:nowrap;border:1px solid transparent}
 .tag.v{background:var(--vorab);color:#fff}
+.tag.p{background:var(--pruef);color:#fff}
 .tag.f{background:var(--ok-soft);color:var(--ok);border-color:var(--ok)}
 .tag.o{background:var(--soft);color:var(--muted);border-color:var(--rule)}
 .tag.neu{background:var(--info-soft);color:var(--info)}
@@ -161,6 +164,7 @@ dialog form{padding:18px 20px}
   table.pl tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 12px;border-bottom:1px solid var(--soft)}
   table.pl td{border:0;padding:0;background:transparent!important;box-shadow:none!important}
   table.pl tr.vz{background:var(--vorab-soft);box-shadow:inset 4px 0 0 var(--vorab)}
+  table.pl tr.pz{background:var(--pruef-soft);box-shadow:inset 4px 0 0 var(--pruef)}
   table.pl tr.fz{box-shadow:inset 4px 0 0 var(--ok)} table.pl tr.oz{box-shadow:inset 4px 0 0 var(--grey)}
   table.pl .nr{grid-column:1}
   table.pl .st{grid-column:2;grid-row:1/span 2;display:flex;flex-direction:column;align-items:flex-end;gap:3px;width:auto}
@@ -197,7 +201,7 @@ dialog form{padding:18px 20px}
     <input type="file" id="dirIn" webkitdirectory multiple hidden>
     <div class="dropopt">
       <label>Planstand, wenn nicht erkennbar:
-        <select id="defStand"><option value="">offen lassen</option><option value="V">Vorabzug</option><option value="F">Freigabe</option></select></label>
+        <select id="defStand"><option value="">offen lassen</option><option value="V">Vorabzug</option><option value="P">Prüfung</option><option value="F">Freigabe</option></select></label>
       <label><input type="checkbox" id="scanPdf" checked> Planstand aus dem Plankopf lesen (PDF)</label>
       <button class="btn sec xs" type="button" id="bKopf" title="Alle abgelegten PDFs öffnen und den Planstand im Plankopf prüfen">Abgelegte Pläne prüfen</button>
     </div>
@@ -212,6 +216,7 @@ dialog form{padding:18px 20px}
         <button type="button" data-s="" aria-pressed="true">Alle</button>
         <button type="button" data-s="F" aria-pressed="false">Freigegeben</button>
         <button type="button" data-s="V" aria-pressed="false">Vorabzug</button>
+        <button type="button" data-s="P" aria-pressed="false">Prüfung</button>
         <button type="button" data-s="O" aria-pressed="false">Offen</button>
       </div>
       <select id="qArt" aria-label="Planart"><option value="">Alle Planarten</option></select>
@@ -235,6 +240,7 @@ dialog form{padding:18px 20px}
     <label>Index<input id="d_idx" autocomplete="off"></label>
     <div class="standpick" role="radiogroup" aria-label="Planstand">
       <label><input type="radio" name="d_stand" value="V"> Vorabzug</label>
+      <label><input type="radio" name="d_stand" value="P"> Prüfung</label>
       <label><input type="radio" name="d_stand" value="F"> Freigabe</label>
       <label><input type="radio" name="d_stand" value=""> offen</label>
     </div>
@@ -259,7 +265,9 @@ const PROJ=(window.RB_PROJEKTE&&window.RB_PROJEKTE.PROJEKTE)||[];
 const TABLE='plan_plaene', BUCKET='planliste', MAX=50*1048576, PAR=3;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const errMsg=e=>(e&&(e.message||e.error_description||e.msg))||String(e);
+const errMsg=e=>{ const t=(e&&(e.message||e.error_description||e.msg))||String(e);
+  // Datenbank kennt den Status Prüfung (P) noch nicht
+  return /plan_plaene_stand_check/.test(t)?'Die Datenbank kennt den Planstand „Prüfung“ noch nicht – bitte planliste/supabase-setup.sql einmal im Supabase SQL Editor ausführen.':t; };
 const fmtDT=t=>{ if(!t) return ''; const d=new Date(t); return isNaN(d)?'':d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}); };
 const fmtD=t=>{ if(!t) return ''; const d=new Date(t); return isNaN(d)?'':d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}); };
 const fmtMB=b=>b==null?'':b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toLocaleString('de-DE',{maximumFractionDigits:1})+' MB';
@@ -286,7 +294,10 @@ const BT_NAME={A:'Mitte (Zugang)',B:'West',C:'Ost',D:'2. Bauabschnitt','Ü':'Üb
 const EBENE_NAME={'0':'EG','1':'1. OG','2':'2. OG','3':'3. OG','4':'4. OG',U1:'1. UG',U2:'2. UG',U3:'3. UG',BP:'Gründung',G:'Gründung',D:'Dach',DA:'Dach',NORD:'Ansicht N',OST:'Ansicht O','SÜD':'Ansicht S',WEST:'Ansicht W','Ü':'übergreifend'};
 // Index: Zahlen (00, 01 …) bzw. 0, a, b … – Buchstaben sind neuer als Zahlen; leer = ältester
 const idxNum=v=>{ v=String(v??'').trim(); if(!v) return -1; if(/^[a-z]$/i.test(v)) return 1000+v.toLowerCase().charCodeAt(0); const n=parseInt(v,10); return isNaN(n)?-1:n; };
-const STAND_NAME={V:'Vorabzug',F:'Freigabe','':'offen'};
+const STAND_NAME={V:'Vorabzug',P:'Prüfung',F:'Freigabe','':'offen'};
+// Reihenfolge bei gleichem Index: Vorabzug → Prüfung → Freigabe
+const STAND_RANG={'':0,V:1,P:2,F:3};
+const standTag=s=>s==='V'?'<span class="tag v">Vorabzug</span>':s==='P'?'<span class="tag p">Prüfung</span>':s==='F'?'<span class="tag f">Freigabe</span>':'<span class="tag o">offen</span>';
 const STAND_RE_V=/(?:^|[^a-zäöü])(vorabzug|vorab|nicht[\s_-]*zur[\s_-]*ausf(?:ü|ue)hrung|entwurf)(?![a-zäöü])/i;
 const STAND_RE_F=/(?:^|[^a-zäöü])(freigabe|freigegeben|zur[\s_-]*ausf(?:ü|ue)hrung|ausf(?:ü|ue)hrungsplan)(?![a-zäöü])/i;
 function standAus(text){ const t=String(text||''); if(STAND_RE_V.test(t)) return 'V'; if(STAND_RE_F.test(t)) return 'F'; return ''; }
@@ -323,13 +334,17 @@ function parseName(fileName){
     r={nr:[up(proj),geb,B,up(gew),lph,up(art),E,num].join('_'),idx,stand:'',art:up(art),
       bereich:'Bauteil '+B+(BT_NAME[B]?' ('+BT_NAME[B]+')':'')+' · '+(EBENE_NAME[E]||(/^[A-Z]$/.test(E)?'Schnitt '+E:E)),titel:cleanTitle(rest),art_erkannt:'BFS'};
   }
-  // 2) Albus: BP041-0-V_Titel (V = Vorabzug, F = Freigabe)
+  // 2) Albus: BP041-0-V_Titel (V = Vorabzug, P = Prüfung, F = Freigabe)
   else if((m=base.match(/^(?:(.*?)[_\s])?([A-Z]{1,3})(\d{2,4})-(\d{1,2}|[a-z])-([A-Z0-9]{1,3})(?=$|[_\s])(.*)$/))){
-    const st=/^[VF]$/.test(m[5])?m[5]:'';
+    const st=/^[VPF]$/.test(m[5])?m[5]:'';
     r={nr:(m[1]?m[1]+'_':'')+m[2]+m[3]+(st?'':'-'+m[5]),idx:m[4],stand:st,art:m[2],bereich:'',titel:cleanTitle(m[6]),art_erkannt:'Albus'};
   }
-  // 3) Planstand + Index: 26-24_OST_AH_V00 bzw. …_F01_Titel
-  else if((m=base.match(/^(.*?[A-Za-z0-9])[_\s-]+([VF])(\d{2})(?:[_\s-]+(.*))?$/))){
+  // 2b) Albus mit P an der Plan-Nr.: BP041P-0_Titel bzw. BP041P-0-V_Titel = Plan in Prüfung
+  else if((m=base.match(/^(?:(.*?)[_\s])?([A-Z]{1,3})(\d{2,4})P-(\d{1,2}|[a-z])(?:-[VPF])?(?=$|[_\s])(.*)$/))){
+    r={nr:(m[1]?m[1]+'_':'')+m[2]+m[3],idx:m[4],stand:'P',art:m[2],bereich:'',titel:cleanTitle(m[5]),art_erkannt:'Albus'};
+  }
+  // 3) Planstand + Index: 26-24_OST_AH_V00 bzw. …_P00 (Prüfung) / …_F01_Titel
+  else if((m=base.match(/^(.*?[A-Za-z0-9])[_\s-]+([VPF])(\d{2})(?:[_\s-]+(.*))?$/))){
     r={nr:m[1],idx:m[3],stand:m[2],art:artFromTokens(m[1]),bereich:'',titel:cleanTitle(m[4]),art_erkannt:'Stand+Index'};
   }
   // 4) Index ausgeschrieben: …_Index_b, …_Idx03, …-Ind.c
@@ -341,6 +356,8 @@ function parseName(fileName){
     r={nr:m[1],idx:m[2],stand:'',art:artFromTokens(m[1]),bereich:'',titel:'',art_erkannt:'Index am Ende'};
   }
   else r={nr:base,idx:'',stand:'',art:artFromTokens(base),bereich:'',titel:'',art_erkannt:''};
+  // P am Ende der Plan-Nr. (BP041P, BP041-P, BP041_P) = Plan in Prüfung; das P gehört nicht zur Plan-Nr.
+  if((m=String(r.nr).match(/^(.*\d)[_\s-]?P$/))){ r.nr=m[1]; r.stand='P'; }
   if(!r.stand) r.stand=standAus(base);
   const nr0=r.nr; r.nr=stripStand(r.nr)||nr0;
   r.titel=cleanTitle(stripStand(r.titel));
@@ -477,8 +494,9 @@ function vergleich(old,c){
   const d=idxNum(c.idx)-idxNum(old.idx);
   if(d>0) return {act:'ersetzen',why:`Index ${old.idx||'–'} → ${c.idx||'–'}`};
   if(d<0) return {act:'aelter',why:`älterer Index ${c.idx||'–'} – aktuell ist Index ${old.idx||'–'}`};
-  if(c.stand==='F'&&old.stand!=='F') return {act:'ersetzen',why:`Freigabe ersetzt ${old.stand==='V'?'Vorabzug':'Plan'} (Index ${c.idx||'–'})`};
-  if(c.stand==='V'&&old.stand==='F') return {act:'vorab',why:`Vorabzug Index ${c.idx||'–'} – die Freigabe mit gleichem Index ist schon da`};
+  const rc=STAND_RANG[c.stand||'']||0, ro=STAND_RANG[old.stand||'']||0;
+  if(c.stand&&rc>ro) return {act:'ersetzen',why:`${STAND_NAME[c.stand]} ersetzt ${old.stand?STAND_NAME[old.stand]:'Plan'} (Index ${c.idx||'–'})`};
+  if(c.stand&&rc<ro) return {act:'vorab',why:`${STAND_NAME[c.stand]} Index ${c.idx||'–'} – ${STAND_NAME[old.stand]} mit gleichem Index ist schon da`};
   return {act:'gleich',why:`Index ${c.idx||'–'} ist schon abgelegt`};
 }
 
@@ -558,7 +576,9 @@ async function ablegen(files){
       if(f.size>MAX){ rep.fehler.push({name:f.name,why:`zu groß (${fmtMB(f.size)}, max. 50 MB)`}); continue; }
       const c=parseName(f.name); let quelle=c.stand?'Dateiname':'', hinweis='';
       if(scan&&/\.pdf$/i.test(f.name)){ const k=await plankopfLesen(f);
-        if(k.stand){ if(c.stand&&c.stand!==k.stand) hinweis=`Dateiname sagt ${STAND_NAME[c.stand]}, Plankopf sagt ${STAND_NAME[k.stand]} – Plankopf übernommen`;
+        // Prüfung aus dem Dateinamen bleibt, außer der Plankopf sagt schon Freigabe (Plankopf kennt den Status Prüfung meist nicht)
+        if(k.stand&&c.stand==='P'&&k.stand!=='F'){ /* Prüfung behalten */ }
+        else if(k.stand){ if(c.stand&&c.stand!==k.stand) hinweis=`Dateiname sagt ${STAND_NAME[c.stand]}, Plankopf sagt ${STAND_NAME[k.stand]} – Plankopf übernommen`;
           c.stand=k.stand; quelle=k.quelle+(k.text?` „${k.text}“`:''); }
         else if(k.hinweis) hinweis=k.hinweis;
         if(k.idx){ if(!c.idx) c.idx=k.idx; else if(idxNum(k.idx)!==idxNum(c.idx)) hinweis=(hinweis?hinweis+' · ':'')+`Index laut Plankopf ${k.idx}, laut Dateiname ${c.idx}`; } }
@@ -587,7 +607,7 @@ async function ablegen(files){
 
 function renderReport(){
   const r=lastReport, box=$('report'); if(!r){ box.hidden=true; return; }
-  const st=c=>c&&c.stand==='V'?' <span class="tag v">Vorabzug</span>':c&&c.stand==='F'?' <span class="tag f">Freigabe</span>':' <span class="tag o">Stand offen</span>';
+  const st=c=>' '+(c&&c.stand?standTag(c.stand):'<span class="tag o">Stand offen</span>');
   const src=(q,h)=>(q&&q!=='Dateiname'?` <small>(Planstand aus ${esc(q)})</small>`:'')+(h?`<br><small class="warn">⚠ ${esc(h)}</small>`:'');
   const li=(a,fn)=>a.map(fn).join('');
   const sec=(title,a,fn,open)=>a.length?`<details ${open?'open':''}><summary>${title} (${a.length})</summary><ul>${li(a,fn)}</ul></details>`:'';
@@ -602,7 +622,7 @@ function renderReport(){
   box.querySelectorAll('[data-force]').forEach(b=>b.onclick=async()=>{
     const x=r.skip[+b.dataset.force]; if(!x||!x.item) return;
     const old=rowByKey(x.item.c.nr);
-    if(old&&!confirm(`${x.item.c.nr}: aktuell Index ${old.idx||'–'}${old.stand==='V'?' (Vorabzug)':old.stand==='F'?' (Freigabe)':''}.\nMit „${x.item.file.name}“ überschreiben?`)) return;
+    if(old&&!confirm(`${x.item.c.nr}: aktuell Index ${old.idx||'–'}${old.stand?' ('+STAND_NAME[old.stand]+')':''}.\nMit „${x.item.file.name}“ überschreiben?`)) return;
     b.disabled=true;
     try{ const res=await store(x.item,true); r.skip.splice(+b.dataset.force,1);
       (res.status==='neu'?r.neu:r.ersetzt).push({name:x.item.file.name,nr:x.item.c.nr,why:res.why||'',c:x.item.c,quelle:x.item.quelle,hinweis:x.item.hinweis}); }
@@ -623,14 +643,14 @@ async function pruefeBestand(){
       catch(e){ k={stand:'',hinweis:'Datei nicht ladbar: '+errMsg(e)}; }
       const q=k.quelle+(k.text?` „${k.text}“`:'');
       if(!k.stand){ res.offen.push({r,why:k.hinweis||'kein Planstand im Plankopf gefunden'}); continue; }
-      if(k.stand===r.stand){ res.gleich++; continue; }
+      if(k.stand===r.stand||(r.stand==='P'&&k.stand!=='F')){ res.gleich++; continue; }
       if(!r.stand){ try{ await saveRow(r,{stand:k.stand}); res.gesetzt.push({r,k,q}); }catch(e){ res.offen.push({r,why:'Speichern fehlgeschlagen: '+errMsg(e)}); } }
       else res.abw.push({r,k,q}); }
   } finally{ busy=false; $('bKopf').disabled=false; $('progWrap').hidden=true; }
   lastReport=null; render(); renderKopf(res);
 }
 function renderKopf(res){
-  const box=$('report'), T=s=>s==='V'?'<span class="tag v">Vorabzug</span>':s==='F'?'<span class="tag f">Freigabe</span>':'<span class="tag o">offen</span>';
+  const box=$('report'), T=standTag;
   const sec=(t,a,fn)=>a.length?`<details open><summary>${t} (${a.length})</summary><ul>${a.map(fn).join('')}</ul></details>`:'';
   box.innerHTML=`<h2>Plankopf-Prüfung <button class="btn sec xs" type="button" id="repClose">Schließen</button></h2>
     <p style="margin:0 0 6px;font-size:14px">${res.gleich} stimmen · ${res.gesetzt.length} Planstand ergänzt · ${res.abw.length} weichen ab · ${res.offen.length} nicht erkannt</p>
@@ -663,8 +683,8 @@ $('scanPdf').checked=ls.get('plan-scan',true); $('scanPdf').onchange=()=>ls.set(
 // =====================================================================
 // Anzeige
 // =====================================================================
-const standKey=r=>r.stand==='F'?'F':r.stand==='V'?'V':'O';
-const STAND_TAG={F:'<span class="tag f">Freigegeben</span>',V:'<span class="tag v">Vorabzug</span>',O:'<span class="tag o">Stand offen</span>'};
+const standKey=r=>r.stand==='F'?'F':r.stand==='V'?'V':r.stand==='P'?'P':'O';
+const STAND_TAG={F:'<span class="tag f">Freigegeben</span>',V:'<span class="tag v">Vorabzug</span>',P:'<span class="tag p">Prüfung</span>',O:'<span class="tag o">Stand offen</span>'};
 const isNew=r=>Date.now()-new Date(r.hochgeladen_am).getTime()<WEEK;
 const artKey=r=>(r.art||'').toUpperCase();
 const ART_ORDER=['BP','SP','SC','SH','FU','DP','WD','GR','SN','AN','DE','DT','PO','PP','FT','FP','EB','ET','DB','DU','AH','BG','EW','EP','KA','LP','UE','ÜS'];
@@ -683,17 +703,18 @@ function filtered(){
 }
 function render(){
   if(!dbOk){ $('sum').innerHTML=''; $('tree').innerHTML=''; $('arts').hidden=true; return; }
-  const n={all:rows.length,F:0,V:0,O:0,N:0}; rows.forEach(r=>{ n[standKey(r)]++; if(isNew(r)) n.N++; });
+  const n={all:rows.length,F:0,V:0,P:0,O:0,N:0}; rows.forEach(r=>{ n[standKey(r)]++; if(isNew(r)) n.N++; });
   const pct=x=>n.all?Math.round(x/n.all*100)+' %':'';
   const tile=(k,cls,h,v,p)=>`<button type="button" class="tile ${cls}" data-s="${k}" aria-pressed="${fStand===k}"><h3>${h}</h3><div class="v">${v}</div><p>${p}</p></button>`;
   $('sum').innerHTML=tile('','', 'Pläne aktuell',n.all,'je Plan-Nr. nur der neueste Index')
     +tile('F','f','Freigegeben',n.F,pct(n.F)||'–')
     +tile('V','v','Vorabzug',n.V,n.V?pct(n.V)+' · noch nicht freigegeben':'keine')
+    +tile('P','p','Prüfung',n.P,n.P?pct(n.P)+' · in Prüfung':'keine')
     +tile('O','o','Stand offen',n.O,n.O?'Planstand bitte setzen':'alle zugeordnet')
     +tile('N','n','Neu / geändert',n.N,'in den letzten 7 Tagen');
   $('sum').querySelectorAll('.tile').forEach(b=>b.onclick=()=>setStand(fStand===b.dataset.s?'':b.dataset.s));
   // Planarten mit Anteil Freigabe / Vorabzug / offen
-  const arts=new Map(); rows.forEach(r=>{ const a=artKey(r); const o=arts.get(a)||{F:0,V:0,O:0,n:0}; o[standKey(r)]++; o.n++; arts.set(a,o); });
+  const arts=new Map(); rows.forEach(r=>{ const a=artKey(r); const o=arts.get(a)||{F:0,V:0,P:0,O:0,n:0}; o[standKey(r)]++; o.n++; arts.set(a,o); });
   const keys=[...arts.keys()].sort(artSort);
   const sel=$('qArt'), cur=sel.value;
   sel.innerHTML='<option value="">Alle Planarten</option>'+keys.map(a=>`<option value="${esc(a)}">${esc(artName(a))} (${arts.get(a).n})</option>`).join('');
@@ -702,9 +723,9 @@ function render(){
   $('dlBer').innerHTML=[...new Set(rows.map(r=>r.bereich).filter(Boolean))].sort(berSort).map(b=>`<option value="${esc(b)}">`).join('');
   if(rows.length){
     $('arts').hidden=false;
-    $('arts').innerHTML=`<h3><span>Planstand je Planart</span><span class="legend"><span><i class="c-f"></i>Freigegeben</span><span><i class="c-v"></i>Vorabzug</span><span><i class="c-o"></i>offen</span></span></h3>`
+    $('arts').innerHTML=`<h3><span>Planstand je Planart</span><span class="legend"><span><i class="c-f"></i>Freigegeben</span><span><i class="c-v"></i>Vorabzug</span><span><i class="c-p"></i>Prüfung</span><span><i class="c-o"></i>offen</span></span></h3>`
       +keys.map(a=>{ const o=arts.get(a), w=x=>(x/o.n*100).toFixed(1)+'%';
-        return `<button type="button" class="arow" data-a="${esc(a)}" title="${esc(artName(a))}: ${o.F} freigegeben, ${o.V} Vorabzug, ${o.O} offen"><span>${esc(artName(a))}</span><span class="bar">${o.F?`<i class="c-f" style="width:${w(o.F)}"></i>`:''}${o.V?`<i class="c-v" style="width:${w(o.V)}"></i>`:''}${o.O?`<i class="c-o" style="width:${w(o.O)}"></i>`:''}</span><span class="n">${o.F}/${o.n} frei</span></button>`; }).join('');
+        return `<button type="button" class="arow" data-a="${esc(a)}" title="${esc(artName(a))}: ${o.F} freigegeben, ${o.V} Vorabzug, ${o.P} Prüfung, ${o.O} offen"><span>${esc(artName(a))}</span><span class="bar">${o.F?`<i class="c-f" style="width:${w(o.F)}"></i>`:''}${o.V?`<i class="c-v" style="width:${w(o.V)}"></i>`:''}${o.P?`<i class="c-p" style="width:${w(o.P)}"></i>`:''}${o.O?`<i class="c-o" style="width:${w(o.O)}"></i>`:''}</span><span class="n">${o.F}/${o.n} frei</span></button>`; }).join('');
     $('arts').querySelectorAll('.arow').forEach(b=>b.onclick=()=>{ $('qArt').value=$('qArt').value===b.dataset.a?'':b.dataset.a; renderTree(); });
   } else $('arts').hidden=true;
   renderTree();
@@ -717,18 +738,18 @@ function renderTree(){
   const byArt=new Map(); list.forEach(r=>{ const a=artKey(r); if(!byArt.has(a)) byArt.set(a,[]); byArt.get(a).push(r); });
   const filt=!!(fStand||$('qTxt').value.trim()||$('qArt').value);
   box.innerHTML=[...byArt.keys()].sort(artSort).map(a=>{
-    const rs=byArt.get(a), c={F:0,V:0,O:0}; rs.forEach(r=>c[standKey(r)]++);
+    const rs=byArt.get(a), c={F:0,V:0,P:0,O:0}; rs.forEach(r=>c[standKey(r)]++);
     const byB=new Map(); rs.forEach(r=>{ const b=r.bereich||''; if(!byB.has(b)) byB.set(b,[]); byB.get(b).push(r); });
     const multi=byB.size>1||[...byB.keys()][0]!=='';
     const body=[...byB.keys()].sort(berSort).map(b=>(multi?`<tr><td colspan="7" class="sub">${esc(b||'Ohne Bereich')} · ${byB.get(b).length}</td></tr>`:'')+byB.get(b).sort(nrSort).map(rowHtml).join('')).join('');
     const isOpen=filt||open[a]!==false;
-    return `<details class="grp" data-a="${esc(a)}" ${isOpen?'open':''}><summary><span class="t">${esc(artName(a))}</span><span class="c">${rs.length} ${rs.length===1?'Plan':'Pläne'} ${c.F?`<span class="tag f">${c.F} freigegeben</span>`:''}${c.V?`<span class="tag v">${c.V} Vorabzug</span>`:''}${c.O?`<span class="tag o">${c.O} offen</span>`:''}</span></summary>
+    return `<details class="grp" data-a="${esc(a)}" ${isOpen?'open':''}><summary><span class="t">${esc(artName(a))}</span><span class="c">${rs.length} ${rs.length===1?'Plan':'Pläne'} ${c.F?`<span class="tag f">${c.F} freigegeben</span>`:''}${c.V?`<span class="tag v">${c.V} Vorabzug</span>`:''}${c.P?`<span class="tag p">${c.P} Prüfung</span>`:''}${c.O?`<span class="tag o">${c.O} offen</span>`:''}</span></summary>
       <table class="pl"><thead><tr><th>Plan-Nr.</th><th>Index</th><th>Stand</th><th>Titel / Bereich</th><th>Datei</th><th>Abgelegt</th><th></th></tr></thead><tbody>${body}</tbody></table></details>`; }).join('');
   box.querySelectorAll('details.grp').forEach(d=>d.addEventListener('toggle',()=>{ if(filt) return; const o=ls.get('plan-open-'+project.id,{}); o[d.dataset.a]=d.open; ls.set('plan-open-'+project.id,o); }));
 }
 function rowHtml(r){
   const k=standKey(r), h=(r.verlauf||[]).length;
-  return `<tr class="${k==='V'?'vz':k==='F'?'fz':'oz'}" data-id="${esc(r.id)}">
+  return `<tr class="${k==='V'?'vz':k==='P'?'pz':k==='F'?'fz':'oz'}" data-id="${esc(r.id)}">
     <td class="nr">${esc(r.nr)}</td>
     <td class="idx">${esc(r.idx||'–')}${h?` <span class="tag hist" title="${h} frühere${h===1?'r':''} Index: ${esc((r.verlauf||[]).map(v=>v.idx||'–').join(', '))}">+${h}</span>`:''}</td>
     <td class="st">${STAND_TAG[k]}${isNew(r)?` <span class="tag neu">${h?'neuer Index':'neu'}</span>`:''}</td>
@@ -766,7 +787,7 @@ function openDlg(r){
   $('d_datei').value=(r.datei_name||'')+(r.datei_groesse?' · '+fmtMB(r.datei_groesse):'')+' · '+fmtDT(r.hochgeladen_am)+(r.hochgeladen_mail?' · '+r.hochgeladen_mail:'');
   document.querySelectorAll('[name=d_stand]').forEach(i=>i.checked=i.value===(r.stand||''));
   const h=r.verlauf||[];
-  $('dHist').innerHTML=h.length?h.map(v=>`<li><b>Index ${esc(v.idx||'–')}</b>${v.stand==='V'?' <span class="tag v">Vorabzug</span>':v.stand==='F'?' <span class="tag f">Freigabe</span>':''} <small>${esc(v.datei_name||'')} · abgelegt ${esc(fmtD(v.hochgeladen_am))} · ersetzt ${esc(fmtDT(v.ersetzt_am))}${v.ersetzt_mail?' von '+esc(v.ersetzt_mail.split('@')[0]):''}</small></li>`).join(''):'<li><small>Keine – das ist der erste abgelegte Stand.</small></li>';
+  $('dHist').innerHTML=h.length?h.map(v=>`<li><b>Index ${esc(v.idx||'–')}</b>${v.stand?' '+standTag(v.stand):''} <small>${esc(v.datei_name||'')} · abgelegt ${esc(fmtD(v.hochgeladen_am))} · ersetzt ${esc(fmtDT(v.ersetzt_am))}${v.ersetzt_mail?' von '+esc(v.ersetzt_mail.split('@')[0]):''}</small></li>`).join(''):'<li><small>Keine – das ist der erste abgelegte Stand.</small></li>';
   $('dlg').showModal();
 }
 $('dCancel').onclick=()=>$('dlg').close();
@@ -797,12 +818,12 @@ async function buildXlsx(list){
   const ExcelJS=await xlsxLib(), now=new Date();
   const wb=new ExcelJS.Workbook(); wb.creator='Riedel-Tools Planliste'; wb.created=now;
   const INK='FF1D2124', RED='FFC4000B', GREY='FF8A9095', MUTED='FF5F666B', SOFT='FFECEDEB', SOFT2='FFF5F6F4', RULE='FFCDD0CF', WHITE='FFFFFFFF';
-  const ST={F:{t:'Freigegeben',c:'FF2E7D4F',bg:'FFE0EFE5'},V:{t:'Vorabzug',c:'FF6E3FA3',bg:'FFECE4F5'},O:{t:'offen',c:'FF5F666B',bg:'FFECEDEB'}};
+  const ST={F:{t:'Freigegeben',c:'FF2E7D4F',bg:'FFE0EFE5'},V:{t:'Vorabzug',c:'FF6E3FA3',bg:'FFECE4F5'},P:{t:'Prüfung',c:'FFB25E00',bg:'FFF6E9D8'},O:{t:'offen',c:'FF5F666B',bg:'FFECEDEB'}};
   const font={name:'Arial',size:10,color:{argb:INK}};
   const solid=a=>({type:'pattern',pattern:'solid',fgColor:{argb:a}});
   const thin={style:'thin',color:{argb:RULE}};
-  const cnt=rs=>{ const n={F:0,V:0,O:0}; rs.forEach(r=>n[standKey(r)]++); return n; };
-  const cntTxt=(rs,n=cnt(rs))=>`${rs.length} ${rs.length===1?'Plan':'Pläne'} · ${n.F} freigegeben · ${n.V} Vorabzug${n.O?' · '+n.O+' offen':''}`;
+  const cnt=rs=>{ const n={F:0,V:0,P:0,O:0}; rs.forEach(r=>n[standKey(r)]++); return n; };
+  const cntTxt=(rs,n=cnt(rs))=>`${rs.length} ${rs.length===1?'Plan':'Pläne'} · ${n.F} freigegeben · ${n.V} Vorabzug${n.P?' · '+n.P+' Prüfung':''}${n.O?' · '+n.O+' offen':''}`;
   const logo=await logoBuf(), logoId=logo?wb.addImage({buffer:logo,extension:'png'}):null;
   const total=cnt(list);
   // Gliederungsebene setzen; ExcelJS würde sonst alle Gruppen zugeklappt speichern
@@ -826,7 +847,7 @@ async function buildXlsx(list){
   // ---------- Blatt 1: Planliste, gegliedert ----------
   const cols=[{h:'Plan-Nr.',w:34},{h:'Index',w:8,al:'center'},{h:'Planstand',w:14,al:'center'},{h:'Titel',w:48},{h:'Abgelegt am',w:16,al:'center'},{h:'Abgelegt von',w:26},{h:'Frühere Indizes',w:30},{h:'Datei',w:42}];
   const NC=cols.length;
-  const ws=wb.addWorksheet('Planliste',{properties:{outlineProperties:{summaryBelow:false}}});
+  const ws=wb.addWorksheet('Planliste'); // keine outlineProperties: ExcelJS schreibt sie in falscher Reihenfolge, Excel meldet die Datei dann als beschädigt
   ws.columns=cols.map(()=>({})); ws.properties.outlineLevelRow=2;
   head(ws,'Planliste',NC,cols);
   const groups=new Map(); sorted(list).forEach(r=>{ const a=artKey(r); if(!groups.has(a)) groups.set(a,new Map()); const g=groups.get(a), b=r.bereich||''; if(!g.has(b)) g.set(b,[]); g.get(b).push(r); });
@@ -851,7 +872,7 @@ async function buildXlsx(list){
           (r.verlauf||[]).map(v=>(v.idx||'–')+(v.stand?' '+v.stand:'')+' ('+fmtD(v.hochgeladen_am)+')').join(', '),r.datei_name||'']);
         lvl(row,showB?2:1);
         row.eachCell({includeEmpty:true},(c,n)=>{ c.font=font; c.border={bottom:thin}; c.alignment={vertical:'top',horizontal:cols[n-1].al||'left',wrapText:n===4||n===7,indent:n===1?(showB?2:1):0};
-          if(k==='V') c.fill=solid('FFF7F3FB'); else if(i%2) c.fill=solid(SOFT2); });
+          if(k==='V') c.fill=solid('FFF7F3FB'); else if(k==='P') c.fill=solid('FFFBF4EA'); else if(i%2) c.fill=solid(SOFT2); });
         row.getCell(1).font={...font,bold:true};
         const sc=row.getCell(3); sc.fill=solid(ST[k].bg); sc.font={...font,bold:true,color:{argb:ST[k].c}};
         row.getCell(5).numFmt='dd.mm.yyyy hh:mm';
@@ -861,26 +882,26 @@ async function buildXlsx(list){
   ws.addRow([]);
   const leg=ws.addRow(['Legende:','',ST.F.t,'freigegeben zur Ausführung']); leg.getCell(1).font={...font,bold:true};
   const lg=(row,k)=>{ const c=row.getCell(3); c.fill=solid(ST[k].bg); c.font={...font,bold:true,color:{argb:ST[k].c}}; c.alignment={horizontal:'center'}; row.getCell(4).font={...font,size:9,color:{argb:MUTED}}; };
-  lg(leg,'F'); lg(ws.addRow(['','',ST.V.t,'Vorabzug – nicht zur Ausführung (Zeile lila hinterlegt)']),'V'); lg(ws.addRow(['','',ST.O.t,'Planstand nicht erkannt']),'O');
+  lg(leg,'F'); lg(ws.addRow(['','',ST.V.t,'Vorabzug – nicht zur Ausführung (Zeile lila hinterlegt)']),'V'); lg(ws.addRow(['','',ST.P.t,'Plan in Prüfung – P am Ende der Plan-Nr. (Zeile orange hinterlegt)']),'P'); lg(ws.addRow(['','',ST.O.t,'Planstand nicht erkannt']),'O');
   const nt=ws.addRow(['Gliederung: Planart → Bereich (Bauteil · Ebene, von der Gründung nach oben) → Plan-Nr. Mit den Ziffern 1 / 2 / 3 links oben lassen sich die Ebenen ein- und ausklappen.']);
   nt.getCell(1).font={...font,size:9,italic:true,color:{argb:GREY}};
 
   // ---------- Blatt 2: Übersicht je Planart ----------
-  const oc=[{h:'Planart',w:34},{h:'Bereich',w:34},{h:'Pläne',w:10,al:'right'},{h:'Freigegeben',w:13,al:'right'},{h:'Vorabzug',w:12,al:'right'},{h:'offen',w:10,al:'right'},{h:'Anteil freigegeben',w:22}];
-  const wo=wb.addWorksheet('Übersicht',{properties:{outlineProperties:{summaryBelow:false}}}); wo.columns=oc.map(()=>({})); wo.properties.outlineLevelRow=1;
+  const oc=[{h:'Planart',w:34},{h:'Bereich',w:34},{h:'Pläne',w:10,al:'right'},{h:'Freigegeben',w:13,al:'right'},{h:'Vorabzug',w:12,al:'right'},{h:'Prüfung',w:11,al:'right'},{h:'offen',w:10,al:'right'},{h:'Anteil freigegeben',w:22}];
+  const wo=wb.addWorksheet('Übersicht'); wo.columns=oc.map(()=>({})); wo.properties.outlineLevelRow=1;
   head(wo,'Planliste – Übersicht',oc.length,oc);
   const bar=(n,t)=>{ const p=t?n/t:0, k=Math.round(p*10); return '█'.repeat(k)+'░'.repeat(10-k)+'  '+Math.round(p*100)+' %'; };
-  const oRow=(vals,rs,lv)=>{ const n=cnt(rs), row=wo.addRow([...vals,rs.length,n.F,n.V,n.O,bar(n.F,rs.length)]);
+  const oRow=(vals,rs,lv)=>{ const n=cnt(rs), row=wo.addRow([...vals,rs.length,n.F,n.V,n.P,n.O,bar(n.F,rs.length)]);
     row.eachCell({includeEmpty:true},(c,i)=>{ c.font={...font,bold:lv===0}; c.border={bottom:thin}; c.alignment={horizontal:oc[i-1].al||'left',indent:i===2&&lv?1:0};
       if(lv===0) c.fill=solid(SOFT); });
-    row.getCell(4).font={...font,bold:lv===0,color:{argb:ST.F.c}}; row.getCell(5).font={...font,bold:lv===0,color:{argb:ST.V.c}}; row.getCell(6).font={...font,bold:lv===0,color:{argb:ST.O.c}};
-    row.getCell(7).font={name:'Consolas',size:9,color:{argb:ST.F.c}};
+    row.getCell(4).font={...font,bold:lv===0,color:{argb:ST.F.c}}; row.getCell(5).font={...font,bold:lv===0,color:{argb:ST.V.c}}; row.getCell(6).font={...font,bold:lv===0,color:{argb:ST.P.c}}; row.getCell(7).font={...font,bold:lv===0,color:{argb:ST.O.c}};
+    row.getCell(8).font={name:'Consolas',size:9,color:{argb:ST.F.c}};
     if(lv) lvl(row,1); return row; };
   for(const [a,byB] of groups){ const all=[...byB.values()].flat(); oRow([artName(a),''],all,0);
     if(byB.size>1||[...byB.keys()][0]!=='') for(const [b,rs] of byB) oRow(['',b||'Ohne Bereich'],rs,1); }
-  const tr=wo.addRow(['Gesamt','',list.length,total.F,total.V,total.O,bar(total.F,list.length)]);
+  const tr=wo.addRow(['Gesamt','',list.length,total.F,total.V,total.P,total.O,bar(total.F,list.length)]);
   tr.eachCell({includeEmpty:true},(c,i)=>{ c.font={...font,bold:true}; c.border={top:{style:'medium',color:{argb:INK}}}; c.alignment={horizontal:oc[i-1].al||'left'}; });
-  tr.getCell(7).font={name:'Consolas',size:9,bold:true,color:{argb:ST.F.c}};
+  tr.getCell(8).font={name:'Consolas',size:9,bold:true,color:{argb:ST.F.c}};
 
   // ---------- Blatt 3: Indexverlauf ----------
   const hc=[{h:'Plan-Nr.',w:34},{h:'Index',w:8,al:'center'},{h:'Planstand',w:20,al:'center'},{h:'Datei',w:42},{h:'Abgelegt am',w:16,al:'center'},{h:'Abgelegt von',w:26},{h:'Ersetzt am',w:16,al:'center'},{h:'Ersetzt von',w:26}];
@@ -888,7 +909,7 @@ async function buildXlsx(list){
   head(wh,'Planliste – Indexverlauf',hc.length,hc);
   sorted(list).forEach((r,pi)=>{
     const vs=[{...r,aktuell:true},...(r.verlauf||[])];
-    vs.forEach((v,j)=>{ const k=v.stand==='F'?'F':v.stand==='V'?'V':'O';
+    vs.forEach((v,j)=>{ const k=standKey(v);
       const row=wh.addRow([j?'':r.nr,v.idx||'–',ST[k].t+(v.aktuell?' (aktuell)':''),v.datei_name||'',v.hochgeladen_am?new Date(v.hochgeladen_am):null,v.hochgeladen_mail||'',v.ersetzt_am?new Date(v.ersetzt_am):null,v.ersetzt_mail||'']);
       row.eachCell({includeEmpty:true},(c,n)=>{ c.font=v.aktuell?{...font}:{...font,color:{argb:GREY}}; c.alignment={horizontal:hc[n-1].al||'left'};
         c.border={bottom:j===vs.length-1?{style:'thin',color:{argb:GREY}}:{style:'hair',color:{argb:RULE}}}; if(pi%2) c.fill=solid(SOFT2); });

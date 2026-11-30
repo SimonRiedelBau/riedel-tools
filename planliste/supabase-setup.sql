@@ -21,7 +21,7 @@ create table if not exists public.plan_plaene (
   projekt          text not null,
   nr               text not null,            -- Plan-Nr. ohne Index und Planstand, z. B. BP041
   idx              text not null default '', -- Index, z. B. 00, 01, 0, a, b
-  stand            text not null default '' check (stand in ('','V','F')), -- V = Vorabzug, F = Freigabe, '' = offen
+  stand            text not null default '' check (stand in ('','V','P','F')), -- V = Vorabzug, P = Prüfung, F = Freigabe, '' = offen
   art              text not null default '', -- Planart, z. B. BP (Bewehrungsplan), SP (Schalplan)
   bereich          text not null default '', -- Bauteil · Ebene, z. B. „Bauteil B · 1. UG“
   titel            text not null default '',
@@ -37,6 +37,10 @@ create table if not exists public.plan_plaene (
   unique (projekt, nr)
 );
 create index if not exists plan_plaene_projekt on public.plan_plaene (projekt, art, nr);
+
+-- Planstand „Prüfung“ (P) zulassen – für Tabellen, die vor dieser Änderung angelegt wurden
+alter table public.plan_plaene drop constraint if exists plan_plaene_stand_check;
+alter table public.plan_plaene add constraint plan_plaene_stand_check check (stand in ('','V','P','F'));
 
 alter table public.plan_plaene enable row level security;
 drop policy if exists "plan plaene team" on public.plan_plaene;
