@@ -44,8 +44,13 @@ Je Projekt und Plan-Nr. gibt es genau einen aktuellen Plan.
 - Liste gegliedert nach **Planart** (Bewehrungsplan, Schalplan, …) → **Bereich** (Bauteil · Ebene, von Gründung nach oben) →
   Plan-Nr. Vorabzüge sind lila hinterlegt. Je Plan: Öffnen, „Freigeben“ (ein Klick), „…“ zum Bearbeiten (Index, Planstand,
   Planart, Bereich, Titel, frühere Indizes, Löschen).
-- **Planliste Excel**: aktuelle Pläne plus Blatt *Indexverlauf*. **Ablage als ZIP**: Ordner `Planart/Bereich/Datei` plus Planliste.
-  Beide richten sich nach dem aktuellen Filter.
+- **Planliste Excel** (formatiert, druckfertig A4 quer, Riedel-Logo, Seitenzahlen):
+  - Blatt *Planliste*: gegliedert nach **Planart** (dunkles Band, Überkategorie) → **Bereich** (graues Band) → Pläne,
+    je Band die Anzahl freigegeben / Vorabzug / offen. Planstand farbig (grün Freigegeben, lila Vorabzug, grau offen),
+    Vorabzug-Zeilen lila hinterlegt. Gliederung über die Excel-Ebenen 1 / 2 / 3 ein- und ausklappbar, Kopfzeile fixiert.
+  - Blatt *Übersicht*: Anzahl Pläne je Planart und Bereich mit Freigabe-Anteil.
+  - Blatt *Indexverlauf*: aktueller Stand und frühere Indizes je Plan.
+- **Ablage als ZIP**: Ordner `Planart/Bereich/Datei` plus Planliste. Excel und ZIP richten sich nach dem aktuellen Filter.
 
 ## Daten und Einrichtung
 Supabase-Projekt riedel-stahllisten: Tabelle `plan_plaene`, privater Bucket `planliste`. Zugriff hat, wer für die
