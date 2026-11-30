@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="rb-tool" content="Betoniertagebuch">
+<script src="../assets/vendor/supabase.js"></script>
+<script src="../assets/auth-gate.js"></script>
+<script src="../projekte/projekte.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Betoniertagebuch – Riedel-Tools</title>
+<style>
+:root{
+  --bg:var(--rb-bg,#ECEDEB); --panel:var(--rb-surface,#F8F8F6); --soft:var(--rb-soft,#DFE1DF); --line:var(--rb-rule,#CDD0CF);
+  --ink:var(--rb-ink,#1D2124); --mute:var(--rb-muted,#5F666B); --red:var(--rb-red-ink,#C4000B); --accent:var(--rb-red,#FF0000);
+  --ok:var(--rb-ok,#2E7D4F); --warn:var(--rb-warn,#B25E00);
+  --sans:var(--rb-sans,"Barlow",system-ui,sans-serif); --cond:var(--rb-cond,var(--cond),"Arial Narrow",sans-serif);
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--sans);overflow-x:clip;margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding:22px max(20px,env(safe-area-inset-right,0px)) 60px max(20px,env(safe-area-inset-left,0px))}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end;border-bottom:3px solid var(--ink);padding-bottom:14px}
+.hd select{font:600 15px/1 var(--sans);padding:9px 10px;border:2px solid var(--ink);background:var(--panel);color:var(--ink);margin-top:10px;width:auto;max-width:100%}
+h1,h2,h3{font-family:var(--cond);line-height:1.05;letter-spacing:-.01em;margin:0}
+h1{font-size:30px;font-weight:700}
+h2{font-size:26px;font-weight:700;margin-bottom:12px}
+h3{font-size:20px;font-weight:600}
+.proj{color:var(--mute);margin-top:4px;max-width:72ch}
+.big{font-family:var(--cond);font-weight:700;font-size:clamp(40px,6vw,60px);line-height:.95;text-align:right;white-space:nowrap}
+.big small{font:500 14px/1.4 var(--sans);color:var(--mute);display:block;letter-spacing:0}
+nav.tabs{display:flex;gap:0;margin:0 0 20px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+nav.tabs button{background:transparent;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;padding:10px 16px;font:600 16px var(--sans);color:var(--mute);cursor:pointer;min-height:44px}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font:600 15px var(--sans);cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost:hover{background:var(--soft)}
+.btn.sm{min-height:36px;padding:4px 12px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.red{background:transparent;color:var(--red);border-color:var(--red)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.daynav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.daynav input{font:600 17px var(--sans)}
+input,select,textarea{font:16px var(--sans);color:var(--ink);background:var(--panel);border:1px solid var(--line);padding:9px 10px;min-height:44px;width:100%}
+textarea{min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute)}
+label>input,label>select,label>textarea{margin-top:3px;font-weight:400}
+.panel{background:var(--panel);border:1px solid var(--line);padding:18px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);overflow:hidden;margin-bottom:16px}
+.kpis div{background:var(--panel);padding:10px 14px}
+.kpis b{display:block;font:700 28px var(--cond);white-space:nowrap}
+.kpis span{font-size:14px;color:var(--mute)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--panel);padding:4px 12px;font:500 14px var(--sans);color:var(--ink);cursor:pointer;min-height:34px;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tl{position:relative}
+.lane{display:grid;grid-template-columns:minmax(90px,170px) minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid var(--line);min-height:46px}
+.lane .ln{font-weight:600;font-size:14px;line-height:1.2;padding:6px 0}
+.track{position:relative;height:34px}
+.bar{position:absolute;top:3px;height:28px;color:#fff;font:600 13px var(--sans);display:flex;align-items:center;padding:0 5px;overflow:hidden;white-space:nowrap;cursor:pointer;border:1px solid rgba(0,0,0,.15)}
+.axis{position:relative;height:22px;margin-inline:14px}
+.track{margin-inline:14px}
+.axis span{position:absolute;transform:translateX(-50%);font-size:13px;color:var(--mute);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.stackc{display:grid;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--ink);overflow:hidden}
+.card .ch{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.meta{font-size:14px;color:var(--mute)}
+.ls{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+.ls:hover{background:var(--soft)}
+.ls:last-child{border-bottom:0}
+.thumb{width:64px;height:64px;object-fit:cover;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center}
+.m3{font:700 22px var(--cond);white-space:nowrap;text-align:right}
+.sw{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink);padding:6px 8px;white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.warn{list-style:none;padding:0;margin:0}
+.warn li{padding:8px 0 8px 22px;border-bottom:1px solid var(--line);position:relative;font-size:15px}
+.warn li::before{content:"";position:absolute;left:2px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--red)}
+.warn li.ok::before{background:var(--ok)}
+.empty{padding:40px 24px;text-align:center}
+.empty p{max-width:52ch;margin:8px auto 18px;color:var(--mute)}
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.fg .w2{grid-column:span 2}
+.fg .wf{grid-column:1/-1}
+fieldset{border:1px solid var(--line);padding:12px 14px 14px;margin:0 0 14px}
+legend{font:600 17px var(--cond);padding:0 6px}
+dialog{border:1px solid var(--line);padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dh{position:sticky;top:0;background:var(--panel);color:var(--ink);border-bottom:3px solid var(--ink);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:2}
+.db{padding:18px}
+.df{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 18px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.photo{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:14px}
+.photo img{width:100%;border:1px solid var(--line)}
+.ph{aspect-ratio:3/4;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);font-size:14px;padding:10px}
+.note{font-size:14px;color:var(--mute)}
+.banner{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);padding:10px 14px;margin-bottom:14px;font-size:15px}
+.st-ok{color:var(--ok);font-weight:600}.st-bad{color:var(--red);font-weight:600}
+#rep{background:#fff;color:#111;padding:24px;margin-top:16px;border:1px solid var(--line)}
+.zoom{max-width:100%;max-height:75dvh;display:block;margin:0 auto}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.wrap{padding:14px 12px 48px}.hd{grid-template-columns:minmax(0,1fr)}.big{text-align:left}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:600;text-align:left}.photo{grid-template-columns:minmax(0,1fr)}.fg .w2{grid-column:1/-1}.lane{grid-template-columns:minmax(0,1fr)}.lane .ln{padding-bottom:0}nav.tabs button{padding:10px 10px}}
+</style>
+
+<div class="wrap">
+  <div class="hd">
+    <div><h1>Betoniertagebuch</h1><div class="proj" id="projLine">Betonagen und Lieferscheine je Bauteil erfassen, Tagesmengen je Sorte, 28-Tage-Druckfestigkeit und ÜK 2-Dokumentation.</div>
+      <select id="projSel" aria-label="Projekt"></select></div>
+    <div class="big" id="bigM3">0,0 m³<small id="bigSub">am gewählten Tag</small></div>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-v="tag" aria-selected="true">Tag</button>
+    <button role="tab" data-v="einbau" aria-selected="false">Einbauliste</button>
+    <button role="tab" data-v="uek" aria-selected="false">ÜK 2-Doku</button>
+    <button role="tab" data-v="projekt" aria-selected="false">Berichtskopf</button>
+  </nav>
+  <div id="modeBanner" class="banner" hidden></div>
+  <section id="v-tag"></section>
+  <section id="v-einbau" hidden></section>
+  <section id="v-uek" hidden></section>
+  <section id="v-projekt" hidden></section>
+</div>
+
+<dialog id="dlgB"><form id="fB">
+  <div class="dh"><h2 style="margin:0" id="dlgBT">Betonage</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div>
+  <div class="db">
+    <fieldset><legend>Bauteil &amp; Zeit</legend><div class="fg">
+      <label>Datum<input type="date" id="b_datum" required></label>
+      <label class="w2">Bauteil / Abschnitt<input id="b_bauteil" required placeholder="z. B. Decke ü. EG, BA 2"></label>
+      <label>Achsen / Lage<input id="b_lage" placeholder="Achse A–D / 1–5"></label>
+      <label>Beginn<input type="time" id="b_beginn"></label>
+      <label>Ende<input type="time" id="b_ende"></label>
+      <label>Überwachungsklasse<select id="b_uek"><option>ÜK 1</option><option selected>ÜK 2</option><option>ÜK 3</option></select></label>
+    </div></fieldset>
+    <fieldset><legend>Betonsorte lt. Planung</legend><div class="fg">
+      <label>Festigkeitsklasse<input id="b_soll" placeholder="C30/37" list="dlFk"></label>
+      <label class="w2">Expositionsklassen<input id="b_sollExpo" placeholder="XC4, XF1, XD1"></label>
+      <label>Feuchtigkeitsklasse<select id="b_sollW"><option></option><option>WO</option><option>WF</option><option>WA</option><option>WS</option></select></label>
+      <label>Geplante Menge m³<input type="number" step="0.5" min="0" id="b_plan"></label>
+    </div></fieldset>
+    <fieldset><legend>Witterung &amp; Einbau</legend><div class="fg">
+      <label>Wetter<select id="b_wetter"><option></option><option>sonnig</option><option>bewölkt</option><option>Regen</option><option>Schnee</option><option>Frost</option><option>windig</option></select></label>
+      <label>Lufttemp. min °C<input type="number" step="0.5" id="b_tmin"></label>
+      <label>Lufttemp. max °C<input type="number" step="0.5" id="b_tmax"></label>
+      <label>Förderart<select id="b_foerder"><option></option><option>Betonpumpe</option><option>Kübel / Kran</option><option>Rutsche</option><option>Förderband</option></select></label>
+      <label>Verdichtung<select id="b_verd"><option></option><option>Innenrüttler</option><option>Außenrüttler</option><option>Rüttelbohle</option><option>SVB – ohne</option></select></label>
+      <label>Einbauverantwortlich<input id="b_verantw" placeholder="Polier"></label>
+    </div></fieldset>
+    <fieldset><legend>Nachbehandlung</legend><div class="fg">
+      <label class="w2">Art<select id="b_nb"><option></option><option>Folie</option><option>Nachbehandlungsmittel</option><option>Wasser / Feuchthalten</option><option>Schalung belassen</option><option>Thermomatten</option><option>Kombination</option></select></label>
+      <label>Dauer (Tage)<input type="number" min="0" step="1" id="b_nbTage"></label>
+      <label>Ausschalen am<input type="date" id="b_aus"></label>
+      <label class="wf">Bemerkungen / Besonderheiten<textarea id="b_bem" placeholder="Arbeitsfuge, Unterbrechungen, Abnahmen, Störungen …"></textarea></label>
+    </div></fieldset>
+  </div>
+  <div class="df"><button type="button" class="btn red" id="bDel" hidden>Löschen</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn">Speichern</button></div>
+</form></dialog>
+
+<dialog id="dlgL"><form id="fL">
+  <div class="dh"><h2 style="margin:0" id="dlgLT">Lieferschein</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div>
+  <div class="db">
+    <div class="photo">
+      <div id="lPhoto"><div class="ph">Noch kein Foto</div></div>
+      <div>
+        <label>Foto des Lieferscheins<input type="file" accept="image/*" capture="environment" id="lFile"></label>
+        <p class="note" id="lPhotoNote">Foto aufnehmen oder aus der Galerie wählen. Es wird verkleinert und beim Projekt abgelegt.</p>
+        <div class="row"><span class="note" id="lReadState"></span></div>
+      </div>
+    </div>
+    <fieldset><legend>Zuordnung</legend><div class="fg">
+      <label class="w2">Betonage<select id="l_betonage" required></select></label>
+      <label>LS-Nr.<input id="l_nr" required></label>
+      <label>Werk / Lieferant<input id="l_werk"></label>
+      <label>Kennzeichen<input id="l_kfz"></label>
+    </div></fieldset>
+    <fieldset><legend>Betonsorte</legend><div class="fg">
+      <label>Sortennummer<input id="l_sortennr"></label>
+      <label>Festigkeitsklasse<input id="l_fk" list="dlFk" required></label>
+      <label class="w2">Expositionsklassen<input id="l_expo"></label>
+      <label>Feuchtigkeitskl.<select id="l_w"><option></option><option>WO</option><option>WF</option><option>WA</option><option>WS</option></select></label>
+      <label>Konsistenz<select id="l_kons"><option></option><option>F1</option><option>F2</option><option>F3</option><option>F4</option><option>F5</option><option>F6</option><option>SVB</option><option>C1</option><option>C2</option><option>C3</option></select></label>
+      <label>Größtkorn mm<input type="number" id="l_gk"></label>
+      <label>Zement<input id="l_zement" placeholder="CEM III/A 42,5 N"></label>
+      <label>w/z-Wert<input type="number" step="0.01" id="l_wz"></label>
+      <label class="w2">Zusatzmittel / LP<input id="l_zm"></label>
+      <label>Menge m³<input type="number" step="0.25" min="0" id="l_m3" required></label>
+    </div></fieldset>
+    <fieldset><legend>Zeiten</legend><div class="fg">
+      <label>Beladen<input type="time" id="l_belad"></label>
+      <label>Ankunft<input type="time" id="l_ank"></label>
+      <label>Entladebeginn<input type="time" id="l_eb"></label>
+      <label>Entladeende<input type="time" id="l_ee"></label>
+    </div></fieldset>
+    <fieldset><legend>Frischbetonprüfung</legend><div class="fg">
+      <label>Konsistenz Augenschein<select id="l_aug"><option>i. O.</option><option>nicht i. O.</option></select></label>
+      <label>Ausbreitmaß mm<input type="number" id="l_abm"></label>
+      <label>Frischbeton °C<input type="number" step="0.5" id="l_fbt"></label>
+      <label>LP-Gehalt %<input type="number" step="0.1" id="l_lp"></label>
+      <label>Probewürfel (Stk.)<input type="number" min="0" step="1" id="l_wuerfel"></label>
+      <label>Würfel-Bez.<input id="l_wbez" placeholder="W-12"></label>
+      <label class="wf">Bemerkung<input id="l_bem" placeholder="Wasserzugabe? Zurückgewiesen? Restmenge?"></label>
+    </div></fieldset>
+    <fieldset><legend>Druckfestigkeit nach 28 Tagen</legend><div class="fg">
+      <label>Prüfdatum<input type="date" id="l_pdat"></label>
+      <label>Würfel 1 N/mm²<input type="number" step="0.1" min="0" id="l_f1"></label>
+      <label>Würfel 2 N/mm²<input type="number" step="0.1" min="0" id="l_f2"></label>
+      <label>Würfel 3 N/mm²<input type="number" step="0.1" min="0" id="l_f3"></label>
+      <label>Prüfbericht-Nr.<input id="l_pbnr"></label>
+      <p class="note wf" id="l_eval" style="margin:0">Prüfdatum wird beim Speichern auf Betoniertag + 28 Tage gesetzt, wenn Würfel hergestellt wurden.</p>
+    </div></fieldset>
+  </div>
+  <div class="df"><button type="button" class="btn red" id="lDel" hidden>Löschen</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn" id="lSave">Speichern</button></div>
+</form></dialog>
+
+<dialog id="dlgZ"><div class="dh"><h2 style="margin:0">Lieferschein</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div><div class="db"><img id="zImg" class="zoom" alt="Lieferscheinfoto"></div></dialog>
+
+<datalist id="dlFk"><option>C8/10</option><option>C12/15</option><option>C16/20</option><option>C20/25</option><option>C25/30</option><option>C30/37</option><option>C35/45</option><option>C40/50</option><option>C45/55</option><option>C50/60</option></datalist>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:null};
+const f1=n=>(n||0).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:2});
+const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return z.toISOString().slice(0,10)};
+const dDE=s=>s?new Date(s+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}):'';
+const tmin=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60+b};
+const hhmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const COLS=['#1f4fa0','#d06a00','#2b7f50','#8a3ca4','#b02a22','#0d7f86','#6b5a1e','#3d3d3d'];
+
+const S={projekt:{},bet:[],ls:[],day:iso(new Date()),view:'tag',mode:'loading',q:''};
+let sb=null,isAdmin=false,project=null;const URLS={};
+const PROJ=(window.RB_PROJEKTE&&RB_PROJEKTE.PROJEKTE)||[];
+const BUCKET='betoniertagebuch',T_B='bt_betonagen',T_L='bt_lieferscheine',T_P='bt_projekt';
+const errMsg=e=>(e&&(e.message||e.error_description||e.code))||String(e);
+const furl=l=>l.foto?URLS[l.foto]||'':'';
+
+const sorteKey=l=>[l.fk,l.expo,l.w,l.kons,l.gk?('GK '+l.gk):''].map(x=>String(x||'').trim()).filter(Boolean).join(' · ')||'ohne Angabe';
+const sortenIdx=()=>{const keys=[...new Set(S.ls.map(sorteKey))].sort();return k=>COLS[keys.indexOf(k)%COLS.length]};
+const betById=id=>S.bet.find(b=>b.id===id);
+const lsOf=bid=>S.ls.filter(l=>l.betonage===bid).sort((a,b)=>(tmin(a.eb||a.ank)||0)-(tmin(b.eb||b.ank)||0));
+const sum=a=>a.reduce((s,l)=>s+(num(l.m3)||0),0);
+const plusDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return iso(x)};
+function serie(l){
+  const m=String(l.fk||'').match(/L?C\s*(\d+)\s*\/\s*(\d+)/i),fck=m?+m[2]:null,vals=[l.f1,l.f2,l.f3].map(num).filter(v=>v!=null);
+  const b=betById(l.betonage)||{},pdat=l.pdat||(num(l.wuerfel)&&b.datum?plusDays(b.datum,28):'');
+  if(!vals.length)return{fck,vals,pdat,mean:null,status:num(l.wuerfel)?(pdat&&pdat<=iso(new Date())?'faellig':'offen'):'keine'};
+  const mean=vals.reduce((a,v)=>a+v,0)/vals.length,minV=Math.min(...vals);
+  const ok=fck==null?null:(mean>=fck+1&&minV>=fck-4);
+  return{fck,vals,pdat,mean,minV,status:ok==null?'ohne Soll':ok?'ok':'nicht ok'};
+}
+const serieTxt=r=>r.status==='ok'?'erfüllt':r.status==='nicht ok'?'nicht erfüllt':r.status==='faellig'?'Ergebnis fällig':r.status==='offen'?'ausstehend':r.status==='ohne Soll'?'Klasse fehlt':'–';
+
+/* ---------- Speicher (Supabase, Tabellen bt_*, Bucket betoniertagebuch) ---------- */
+// Felder liegen als JSON in „daten“; Projekt, Datum und Zuordnung zusätzlich als Spalten für Abfragen.
+async function signAll(paths){
+  const need=[...new Set(paths.filter(x=>x&&!URLS[x]))];if(!need.length||!sb)return;
+  for(let i=0;i<need.length;i+=100){try{const {data}=await sb.storage.from(BUCKET).createSignedUrls(need.slice(i,i+100),3600);(data||[]).forEach(d=>{if(d.signedUrl)URLS[d.path]=d.signedUrl})}catch(e){}}
+}
+async function loadAll(){
+  S.mode='loading';render();
+  const pid=project.id;
+  const [rb,rl,rp]=await Promise.all([sb.from(T_B).select('*').eq('projekt',pid),sb.from(T_L).select('*').eq('projekt',pid),sb.from(T_P).select('*').eq('projekt',pid).maybeSingle()]);
+  const err=rb.error||rl.error;
+  if(err){
+    if(err.code==='42P01'||err.code==='PGRST205'||/does not exist|could not find the table/i.test(err.message)){setupPanel();return}
+    banner('Daten konnten nicht geladen werden: '+errMsg(err));S.mode='error';render();return;
+  }
+  if(project.id!==pid)return;
+  S.bet=(rb.data||[]).map(r=>({...(r.daten||{}),id:r.id,datum:r.datum}));
+  S.ls=(rl.data||[]).map(r=>({...(r.daten||{}),id:r.id,betonage:r.betonage,foto:r.foto||''}));
+  S.projekt=(rp.data&&rp.data.daten)||{};
+  S.mode='db';render();
+  await signAll(S.ls.map(l=>l.foto));render();
+}
+async function put(col,id,data){
+  const pid=project.id;
+  if(col==='betonagen'){
+    const {datum,...rest}=data;
+    const {error}=await sb.from(T_B).upsert({id,projekt:pid,datum,daten:rest,geaendert_am:new Date().toISOString()});if(error)throw error;
+    const i=S.bet.findIndex(x=>x.id===id),rec={...rest,id,datum};if(i>=0)S.bet[i]=rec;else S.bet.push(rec);
+  }else{
+    const {betonage,foto,...rest}=data;
+    const {error}=await sb.from(T_L).upsert({id,projekt:pid,betonage,foto:foto||null,daten:rest,geaendert_am:new Date().toISOString()});if(error)throw error;
+    const i=S.ls.findIndex(x=>x.id===id),rec={...rest,id,betonage,foto:foto||''};if(i>=0)S.ls[i]=rec;else S.ls.push(rec);
+  }
+  render();
+}
+async function del(col,id){
+  const {error}=await sb.from(col==='betonagen'?T_B:T_L).delete().eq('id',id);if(error)throw error;
+  if(col==='betonagen')S.bet=S.bet.filter(x=>x.id!==id);else S.ls=S.ls.filter(x=>x.id!==id);render();
+}
+async function putProjekt(p){const {error}=await sb.from(T_P).upsert({projekt:project.id,daten:p,geaendert_am:new Date().toISOString()});if(error)throw error;S.projekt=p;render()}
+function banner(t){const b=$('#modeBanner');b.hidden=!t;b.textContent=t||''}
+async function setupPanel(){
+  S.mode='setup';['tag','einbau','uek','projekt'].forEach(v=>$('#v-'+v).hidden=v!=='tag');
+  const box=$('#v-tag');
+  if(!isAdmin){box.innerHTML='<div class="panel">Das Betoniertagebuch ist noch nicht eingerichtet. Ein Admin der Riedel-Tools muss die Tabellen einmalig in der Datenbank anlegen.</div>';return}
+  let sql='';try{sql=await (await fetch('supabase-setup.sql',{cache:'no-cache'})).text()}catch(e){sql='-- supabase-setup.sql konnte nicht geladen werden. Datei im Repo unter betoniertagebuch/ öffnen.'}
+  const ref=((window.RIEDEL_AUTH&&window.RIEDEL_AUTH.url||'').match(/^https:\/\/([^.]+)\.supabase\.co/)||[])[1]||'';
+  box.innerHTML=`<div class="panel"><h2>Betoniertagebuch einrichten</h2><p class="note" style="margin:0 0 12px">Tabellen und Foto-Speicher fehlen noch. Einmalig im Supabase SQL Editor ausführen, danach „Erneut prüfen“.</p><div class="row" style="margin-bottom:10px"><button class="btn primary sm" type="button" id="sCopy">SQL kopieren</button><a class="btn ghost sm" href="https://supabase.com/dashboard/project/${esc(ref)}/sql/new" target="_blank" rel="noopener">SQL Editor öffnen</a><button class="btn sm" type="button" id="sRetry">Erneut prüfen</button></div><pre style="max-height:320px;overflow:auto;background:var(--bg);border:1px solid var(--line);padding:10px;font-size:12px;white-space:pre-wrap" id="sSql">${esc(sql)}</pre></div>`;
+  $('#sCopy').onclick=async()=>{try{await navigator.clipboard.writeText(sql);banner('SQL kopiert.')}catch(e){const r=document.createRange();r.selectNodeContents($('#sSql'));getSelection().removeAllRanges();getSelection().addRange(r)}};
+  $('#sRetry').onclick=()=>{banner('');loadAll()};
+}
+async function boot(){
+  $('#projSel').innerHTML=PROJ.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  const A=window.RIEDEL_AUTH;
+  if(!window.supabase||!A){banner('Keine Verbindung zur Datenbank (Anmelde-Bibliothek fehlt).');S.mode='error';render();return}
+  sb=window.supabase.createClient(A.url,A.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:A.storageKey}});
+  try{const {data}=await sb.rpc('tools_meine_rolle');isAdmin=data==='admin'}catch(e){}
+  let want=null;try{want=new URLSearchParams(location.search).get('p')||localStorage.getItem('bt-projekt')}catch(e){}
+  project=PROJ.find(p=>p.id===want)||PROJ.find(p=>p.id==='ostermeier-taufkirchen')||PROJ[0];
+  if(!project){banner('Keine Projekte angelegt (projekte/projekte.js).');S.mode='error';render();return}
+  $('#projSel').value=project.id;
+  $('#projSel').onchange=()=>{project=PROJ.find(p=>p.id===$('#projSel').value);try{localStorage.setItem('bt-projekt',project.id)}catch(e){}const u=new URL(location.href);u.searchParams.set('p',project.id);history.replaceState(null,'',u);S.uekFrom=null;S.day=iso(new Date());loadAll()};
+  loadAll();
+}
+
+/* ---------- Prüfregeln ---------- */
+function hinweise(bets){
+  const out=[];
+  for(const b of bets){
+    const ls=lsOf(b.id),tmn=num(b.tmin),tmx=num(b.tmax),extrem=(tmn!=null&&tmn<5)||(tmx!=null&&tmx>30);
+    const tag=b.bauteil||'Betonage';
+    if(!ls.length)out.push(tag+': noch kein Lieferschein erfasst.');
+    if(!b.nb)out.push(tag+': Nachbehandlung nicht dokumentiert.');
+    if(b.wetter==null||b.wetter===''||(tmn==null&&tmx==null))out.push(tag+': Witterung / Lufttemperatur fehlt.');
+    const bySorte={};ls.forEach(l=>(bySorte[sorteKey(l)]=bySorte[sorteKey(l)]||[]).push(l));
+    for(const[k,a]of Object.entries(bySorte)){
+      if(!a.some(l=>num(l.abm)!=null))out.push(tag+': keine Konsistenzprüfung (Ausbreitmaß) für '+k+' – beim ersten Einbringen messen.');
+      if(/LP/i.test(a.map(l=>l.zm).join(' '))&&!a.some(l=>num(l.lp)!=null))out.push(tag+': LP-Beton ohne LP-Gehalt-Messung ('+k+').');
+    }
+    for(const l of ls){
+      const n='LS '+(l.nr||'?');
+      if(!l.foto)out.push(n+': kein Foto abgelegt.');
+      if(b.soll&&l.fk&&b.soll.replace(/\s/g,'').toUpperCase()!==l.fk.replace(/\s/g,'').toUpperCase())out.push(n+': geliefert '+l.fk+', geplant '+b.soll+' – Sorte prüfen!');
+      if(b.sollW&&l.w&&b.sollW!==l.w)out.push(n+': Feuchtigkeitsklasse '+l.w+' statt '+b.sollW+'.');
+      const a=tmin(l.belad),e=tmin(l.ee);if(a!=null&&e!=null&&e-a>90)out.push(n+': '+(e-a)+' min zwischen Beladen und Entladeende (> 90 min).');
+      const t=num(l.fbt);if(t!=null&&(t<5||t>30))out.push(n+': Frischbetontemperatur '+t+' °C außerhalb 5–30 °C.');
+      if(extrem&&t==null)out.push(n+': Lufttemperatur unter 5 °C oder über 30 °C – Frischbetontemperatur messen.');
+      const sr=serie(l);if(sr.status==='faellig')out.push('Würfel '+(l.wbez||'LS '+(l.nr||'?'))+': 28-Tage-Ergebnis fällig seit '+sr.pdat.split('-').reverse().join('.')+'.');
+      if(sr.status==='nicht ok')out.push('Würfel '+(l.wbez||'LS '+(l.nr||'?'))+': Mittel '+f1(sr.mean)+' N/mm² / Min. '+f1(sr.minV)+' – Kriterium für '+l.fk+' (fck,cube '+sr.fck+') nicht erfüllt. Betonprüfstelle informieren!');
+      if(l.aug==='nicht i. O.')out.push(n+': Konsistenz nach Augenschein nicht i. O. – Maßnahme vermerken.');
+    }
+  }
+  return out;
+}
+function probenBilanz(lsList){
+  const g={};
+  for(const l of lsList){const b=betById(l.betonage);const k=sorteKey(l);const r=g[k]=g[k]||{k,m3:0,tage:new Set(),wuerfel:0,ls:0,uek:new Set()};r.m3+=num(l.m3)||0;r.ls++;if(b){r.tage.add(b.datum);r.uek.add(b.uek||'ÜK 2')}r.wuerfel+=num(l.wuerfel)||0}
+  return Object.values(g).map(r=>{const tage=r.tage.size,uek3=r.uek.has('ÜK 3');const serienSoll=uek3?Math.max(Math.ceil(r.m3/50),tage):Math.max(Math.ceil(r.m3/300),Math.ceil(tage/3));const serienIst=Math.floor(r.wuerfel/3);return{...r,tage,serienSoll,serienIst,regel:uek3?'je 50 m³ / Tag':'je 300 m³ / 3 Tage'}}).sort((a,b)=>b.m3-a.m3);
+}
+
+/* ---------- Rendering ---------- */
+function render(){
+  const p=S.projekt;
+  const dayBets=S.bet.filter(b=>b.datum===S.day);const dayLs=S.ls.filter(l=>dayBets.some(b=>b.id===l.betonage));
+  if(S.view==='einbau'||S.view==='uek'){$('#bigM3').firstChild.textContent=f1(sum(S.ls))+' m³';$('#bigSub').textContent='gesamt eingebaut'}
+  else{$('#bigM3').firstChild.textContent=f1(sum(dayLs))+' m³';$('#bigSub').textContent=S.day===iso(new Date())?'heute eingebaut':'am '+dDE(S.day)}
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===S.view));
+  ['tag','einbau','uek','projekt'].forEach(v=>$('#v-'+v).hidden=v!==S.view);
+  if(S.mode==='setup')return;
+  if(S.mode==='loading'||S.mode==='error'){$('#v-'+S.view).innerHTML=S.mode==='loading'?'<div class="panel empty"><h3>Lade Betoniertagebuch …</h3></div>':'';return}
+  ({tag:rTag,einbau:rEinbau,uek:rUek,projekt:rProjekt})[S.view](dayBets,dayLs);
+}
+
+function rTag(bets,ls){
+  const col=sortenIdx();
+  const days=[...new Set(S.bet.map(b=>b.datum))].sort().reverse().slice(0,12);
+  let h=`<div class="daynav"><button class="btn ghost sm" data-day="-1" aria-label="Vortag">◀</button><input type="date" id="dayPick" value="${esc(S.day)}" style="width:auto"><button class="btn ghost sm" data-day="1" aria-label="Folgetag">▶</button><button class="btn ghost sm" data-day="0">Heute</button><span style="flex:1"></span><button class="btn primary" id="newB">+ Betonage</button>${bets.length?'<button class="btn ghost" id="newL">+ Lieferschein</button>':''}</div>`;
+  if(days.length)h+=`<div class="chips" style="margin-bottom:16px">${days.map(d=>{const m=sum(S.ls.filter(l=>S.bet.some(b=>b.id===l.betonage&&b.datum===d)));return`<button class="chip${d===S.day?' on':''}" data-go="${esc(d)}">${esc(dDE(d))} · ${f1(m)} m³</button>`}).join('')}</div>`;
+  if(!bets.length){
+    h+=`<div class="panel empty"><h3>${S.bet.length?'An diesem Tag wurde nicht betoniert':'Noch keine Betonage erfasst'}</h3><p>Lege für jedes Bauteil, das heute betoniert wird, eine Betonage an. Danach jeden Lieferschein fotografieren und Sorte, Menge und Zeiten eintragen – Sorte und Werk werden von der letzten Fuhre übernommen.</p><button class="btn primary" id="newB2">+ Betonage für ${esc(dDE(S.day))}</button></div>`;
+    $('#v-tag').innerHTML=h;return;
+  }
+  const times=ls.flatMap(l=>[tmin(l.ank)??tmin(l.eb),tmin(l.ee)]).concat(bets.flatMap(b=>[tmin(b.beginn),tmin(b.ende)])).filter(x=>x!=null);
+  let t0=times.length?Math.floor((Math.min(...times)-20)/60)*60:6*60,t1=times.length?Math.ceil((Math.max(...times)+20)/60)*60:18*60;if(t1-t0<240)t1=t0+240;
+  const pct=m=>((m-t0)/(t1-t0)*100).toFixed(2)+'%';
+  const step=(t1-t0)>600?120:60;let ax='';for(let m=t0;m<=t1;m+=step)ax+=`<span style="left:${pct(m)}">${hhmm(m).slice(0,2)} Uhr</span>`;
+  const hs=hinweise(bets),probe=ls.reduce((s,l)=>s+(num(l.wuerfel)||0),0),span=times.length?hhmm(Math.min(...times))+'–'+hhmm(Math.max(...times)):'–';
+  h+=`<div class="kpis"><div><b>${f1(sum(ls))} m³</b><span>Tagesmenge</span></div><div><b>${ls.length}</b><span>Lieferscheine</span></div><div><b>${bets.length}</b><span>Betonagen</span></div><div><b>${esc(span)}</b><span>Anlieferung</span></div><div><b>${probe}</b><span>Probewürfel</span></div><div><b class="${hs.length?'st-bad':'st-ok'}">${hs.length}</b><span>offene Hinweise</span></div></div>`;
+  h+=`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3>Tagesleiste – Fahrmischer nach Uhrzeit</h3><span class="note">Balken: Ankunft bis Entladeende, Zahl = m³</span></div><div class="tl"><div class="lane" style="border:0;min-height:0"><div></div><div class="axis">${ax}</div></div>`;
+  for(const b of bets){const bl=lsOf(b.id);h+=`<div class="lane"><div class="ln">${esc(b.bauteil)}<br><span class="meta">${f1(sum(bl))} m³</span></div><div class="track">${bl.map(l=>{const a=tmin(l.ank)??tmin(l.eb),e=tmin(l.ee)??(a!=null?a+15:null);if(a==null)return'';return`<div class="bar" data-ls="${esc(l.id)}" title="LS ${esc(l.nr)} · ${esc(sorteKey(l))}" style="left:${pct(a)};width:max(22px,calc(${pct(Math.max(e,a+8))} - ${pct(a)}));background:${col(sorteKey(l))}">${esc(f1(num(l.m3)))}</div>`}).join('')}</div></div>`}
+  h+=`</div></div><div class="grid2"><div class="stackc">`;
+  for(const b of bets){const bl=lsOf(b.id);
+    h+=`<div class="card"><div class="ch"><div><h3>${esc(b.bauteil)}</h3><div class="meta">${esc([b.lage,b.beginn&&b.ende?b.beginn+'–'+b.ende+' Uhr':b.beginn,b.uek,b.soll&&('Soll '+b.soll+(b.sollExpo?' '+b.sollExpo:'')+(b.sollW?' '+b.sollW:'')),b.wetter,(b.tmin||b.tmax)&&((b.tmin??'')+'…'+(b.tmax??'')+' °C'),b.nb&&('NB: '+b.nb+(b.nbTage?' '+b.nbTage+' d':''))].filter(Boolean).join(' · '))}</div></div><div class="row"><span class="m3">${f1(sum(bl))}${b.plan?' / '+f1(num(b.plan)):''} m³</span><button class="btn ghost sm" data-editb="${esc(b.id)}">Bearbeiten</button><button class="btn sm" data-addl="${esc(b.id)}">+ LS</button></div></div>`;
+    h+=bl.length?bl.map(l=>`<div class="ls" data-ls="${esc(l.id)}">${furl(l)?`<img class="thumb" src="${esc(furl(l))}" alt="" loading="lazy">`:`<div class="thumb">${l.foto?'Foto lädt':'kein Foto'}</div>`}<div><b>LS ${esc(l.nr)}</b> <span class="meta">${esc(l.werk||'')}</span><div style="font-size:15px"><span class="sw" style="background:${col(sorteKey(l))}"></span>${esc(sorteKey(l))}</div><div class="meta">${esc([l.ank&&('an '+l.ank),l.eb&&l.ee&&(l.eb+'–'+l.ee),l.abm&&('ABM '+l.abm+' mm'),l.fbt&&(l.fbt+' °C'),l.lp&&('LP '+l.lp+' %'),l.wuerfel&&(l.wuerfel+' Würfel '+(l.wbez||'')),(()=>{const r=serie(l);return r.mean!=null?('28 d: '+f1(r.mean)+' N/mm² '+serieTxt(r)):''})()].filter(Boolean).join(' · '))}</div></div><div class="m3">${f1(num(l.m3))} m³</div></div>`).join(''):'<div class="ls" style="cursor:default"><div class="thumb">–</div><div class="meta">Noch kein Lieferschein. „+ LS“ tippen und Lieferschein fotografieren.</div><div></div></div>';
+    h+=`</div>`}
+  const bil=probenBilanz(ls);
+  h+=`</div><div class="stackc"><div class="panel"><h3 style="margin-bottom:8px">Sorten an diesem Tag</h3><div class="scroll"><table><thead><tr><th>Sorte</th><th class="n">LS</th><th class="n">m³</th></tr></thead><tbody>${bil.map(r=>`<tr><td><span class="sw" style="background:${col(r.k)}"></span>${esc(r.k)}</td><td class="n">${r.ls}</td><td class="n">${f1(r.m3)}</td></tr>`).join('')}</tbody></table></div></div><div class="panel"><h3 style="margin-bottom:4px">Hinweise ÜK-Doku</h3><ul class="warn">${hs.length?hs.map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">Für diesen Tag ist alles dokumentiert.</li>'}</ul></div></div></div>`;
+  $('#v-tag').innerHTML=h;
+}
+
+function rEinbau(){
+  const col=sortenIdx(),q=S.q.toLowerCase();
+  const rows=S.ls.map(l=>({l,b:betById(l.betonage)||{}})).filter(({l,b})=>!q||[b.bauteil,b.lage,b.datum,l.nr,l.werk,sorteKey(l)].join(' ').toLowerCase().includes(q)).sort((x,y)=>(x.b.datum||'').localeCompare(y.b.datum||'')||(tmin(x.l.eb||x.l.ank)||0)-(tmin(y.l.eb||y.l.ank)||0));
+  const bil=probenBilanz(rows.map(r=>r.l));
+  let h=`<div class="row" style="margin-bottom:14px"><input id="q" placeholder="Suchen: Bauteil, Sorte, LS-Nr., Datum …" value="${esc(S.q)}" style="max-width:420px"><span style="flex:1"></span><button class="btn ghost" id="csv"${rows.length?'':' disabled'}>Excel herunterladen</button></div>`;
+  h+=`<div class="panel" style="margin-bottom:16px"><h3 style="margin-bottom:8px">Welcher Beton steckt wo – Summen je Sorte</h3><div class="scroll"><table><thead><tr><th>Sorte</th><th class="n">m³</th><th class="n">LS</th><th class="n">Tage</th><th>Bauteile</th></tr></thead><tbody>${bil.map(r=>{const bt=[...new Set(rows.filter(x=>sorteKey(x.l)===r.k).map(x=>x.b.bauteil))].join(', ');return`<tr><td><span class="sw" style="background:${col(r.k)}"></span>${esc(r.k)}</td><td class="n">${f1(r.m3)}</td><td class="n">${r.ls}</td><td class="n">${r.tage}</td><td>${esc(bt)}</td></tr>`}).join('')||'<tr><td colspan="5" class="meta">Noch keine Lieferscheine.</td></tr>'}</tbody></table></div></div>`;
+  h+=`<div class="panel"><h3 style="margin-bottom:8px">Einbauliste</h3><div class="scroll"><table class="stack"><thead><tr><th>Datum</th><th>Zeit</th><th>Bauteil</th><th>Sorte</th><th class="n">m³</th><th>LS-Nr.</th><th>Werk</th></tr></thead><tbody>${rows.map(({l,b})=>`<tr data-ls="${esc(l.id)}" style="cursor:pointer"><td data-l="Datum" style="white-space:nowrap">${esc(dDE(b.datum))}</td><td data-l="Zeit" style="white-space:nowrap">${esc(l.eb||l.ank||'')}${l.ee?'–'+esc(l.ee):''}</td><td data-l="Bauteil">${esc(b.bauteil||'?')}</td><td data-l="Sorte"><span class="sw" style="background:${col(sorteKey(l))}"></span>${esc(sorteKey(l))}</td><td data-l="m³" class="n">${f1(num(l.m3))}</td><td data-l="LS-Nr.">${esc(l.nr)}</td><td data-l="Werk">${esc(l.werk||'')}</td></tr>`).join('')||'<tr><td colspan="7" class="meta">Keine Einträge.</td></tr>'}</tbody></table></div></div>`;
+  $('#v-einbau').innerHTML=h;
+}
+
+function rangeDefault(){const ds=S.bet.map(b=>b.datum).sort();return[ds[0]||S.day,ds[ds.length-1]||S.day]}
+function rUek(){
+  if(!S.uekFrom){[S.uekFrom,S.uekTo]=rangeDefault()}
+  const bets=S.bet.filter(b=>b.datum>=S.uekFrom&&b.datum<=S.uekTo),ls=S.ls.filter(l=>bets.some(b=>b.id===l.betonage)),bil=probenBilanz(ls),hs=hinweise(bets);
+  let h=`<div class="panel" style="margin-bottom:16px"><h2>ÜK 2-Dokumentation ableiten</h2><p class="note" style="margin-top:-6px">Erzeugt Betonierprotokolle, Lieferscheinverzeichnis, Frischbetonprüfungen, Probekörper-Bilanz und Foto-Anhang für den Zeitraum. Die Datei im Browser öffnen und als PDF drucken.</p><div class="fg" style="margin-top:12px"><label>Von<input type="date" id="uFrom" value="${esc(S.uekFrom)}"></label><label>Bis<input type="date" id="uTo" value="${esc(S.uekTo)}"></label><label class="w2" style="display:flex;gap:8px;align-items:center;color:var(--ink);padding-top:22px"><input type="checkbox" id="uFoto" style="width:20px;min-height:20px" ${S.uekFoto!==false?'checked':''}> Lieferscheinfotos anhängen</label></div><div class="row" style="margin-top:14px"><button class="btn" id="uDl"${bets.length?'':' disabled'}>Bericht herunterladen (HTML)</button><button class="btn ghost" id="uPrev"${bets.length?'':' disabled'}>Vorschau</button><span class="note" id="uState"></span></div></div>`;
+  h+=`<div class="grid2"><div class="panel"><h3 style="margin-bottom:8px">Probekörper-Bilanz je Betonsorte</h3><div class="scroll"><table><thead><tr><th>Sorte</th><th class="n">m³</th><th class="n">Tage</th><th class="n">Serien Soll</th><th class="n">Ist</th><th></th></tr></thead><tbody>${bil.map(r=>`<tr><td>${esc(r.k)}</td><td class="n">${f1(r.m3)}</td><td class="n">${r.tage}</td><td class="n">${r.serienSoll}</td><td class="n">${r.serienIst}</td><td class="${r.serienIst>=r.serienSoll?'st-ok':'st-bad'}" style="white-space:nowrap">${r.serienIst>=r.serienSoll?'erfüllt':'fehlt '+(r.serienSoll-r.serienIst)}</td></tr>`).join('')||'<tr><td colspan="6" class="meta">Keine Lieferscheine im Zeitraum.</td></tr>'}</tbody></table></div><p class="note">Serie = 3 Würfel. ÜK 2: mind. 1 Serie je 300 m³ oder je 3 Betoniertage, größere Anzahl maßgebend (ÜK 3: je 50 m³ oder je Tag), je Betonsorte. Gegen die geltende Fassung der DIN 1045-3 und die Vorgaben der Überwachungsstelle prüfen.</p></div><div class="panel"><h3 style="margin-bottom:4px">Offene Punkte im Zeitraum</h3><ul class="warn">${hs.length?hs.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join(''):'<li class="ok">Keine offenen Punkte.</li>'}</ul></div></div>${rDruck(ls)}<div id="rep" hidden></div>`;
+  $('#v-uek').innerHTML=h;
+}
+
+function druckRows(ls){return ls.filter(l=>num(l.wuerfel)||[l.f1,l.f2,l.f3].some(v=>num(v)!=null)).map(l=>({l,b:betById(l.betonage)||{},r:serie(l)})).sort((x,y)=>(x.b.datum||'').localeCompare(y.b.datum||''))}
+function rDruck(ls){
+  const rows=druckRows(ls),cls=r=>r.status==='ok'?'st-ok':(r.status==='nicht ok'||r.status==='faellig')?'st-bad':'meta';
+  return `<div class="panel" style="margin-top:16px"><h3 style="margin-bottom:8px">Druckfestigkeit nach 28 Tagen</h3><div class="scroll"><table class="stack"><thead><tr><th>Würfel</th><th>Hergestellt</th><th>Bauteil</th><th>Sorte</th><th>Prüfung</th><th class="n">Einzelwerte</th><th class="n">Mittel</th><th class="n">Soll</th><th>Status</th></tr></thead><tbody>${rows.map(({l,b,r})=>`<tr data-ls="${esc(l.id)}" style="cursor:pointer"><td data-l="Würfel">${esc(l.wbez||'LS '+l.nr)}</td><td data-l="Hergestellt" style="white-space:nowrap">${esc(dDE(b.datum))}</td><td data-l="Bauteil">${esc(b.bauteil||'')}</td><td data-l="Sorte">${esc(l.fk||'')}</td><td data-l="Prüfung" style="white-space:nowrap">${esc(r.pdat?r.pdat.split('-').reverse().join('.'):'')}</td><td data-l="Einzelwerte" class="n">${esc(r.vals.map(v=>f1(v)).join(' / '))}</td><td data-l="Mittel" class="n">${r.mean!=null?f1(r.mean):''}</td><td data-l="Soll" class="n">${r.fck!=null?r.fck:''}</td><td data-l="Status" class="${cls(r)}" style="white-space:nowrap">${serieTxt(r)}</td></tr>`).join('')||'<tr><td colspan="9" class="meta">Noch keine Probewürfel erfasst – Anzahl im Lieferschein unter „Probewürfel“ eintragen.</td></tr>'}</tbody></table></div><p class="note">Zeile antippen, um Ergebnisse einzutragen. Werte in N/mm² am 150-mm-Würfel; Soll = fck,cube der Festigkeitsklasse. Orientierung: Mittel ≥ fck,cube + 1 und jeder Einzelwert ≥ fck,cube − 4 (Identitätsprüfung nach DIN EN 206 Anh. B / DIN 1045-3). Maßgebend ist die Bewertung der Betonprüfstelle.</p></div>`;
+}
+
+function rProjekt(){
+  const p=S.projekt,F=[['bv','Bauvorhaben','w2'],['ort','Ort / Adresse','w2'],['nr','Projekt-Nr.',''],['bauherr','Bauherr','w2'],['firma','Ausführendes Unternehmen','w2'],['bl','Bauleiter',''],['blTel','Telefon Bauleiter',''],['fachkraft','Betontechn. Fachkraft / Polier',''],['ueStelle','Anerkannte Überwachungsstelle','w2'],['pruefstelle','Ständige Betonprüfstelle','w2'],['anzeige','Anzeige an Überwachungsstelle am',''],['lieferant','Transportbetonwerk(e)','w2']];
+  $('#v-projekt').innerHTML=`<form class="panel" id="fP"><h2>Berichtskopf · ${esc(project.name)}</h2><p class="note" style="margin:-6px 0 12px">Diese Angaben stehen oben im ÜK 2-Bericht.</p><div class="fg">${F.map(([k,l,c])=>`<label class="${c}">${l}<input id="p_${k}" ${k==='anzeige'?'type="date"':''} value="${esc(p[k]||(k==='bv'?project.name:k==='nr'?((project.sub||'').match(/Projekt\s+([\w-]+)/)||[])[1]||'':k==='firma'?'Riedel Bau':''))}"></label>`).join('')}</div><div class="row" style="margin-top:16px"><button class="btn">Speichern</button><span class="note" id="pState"></span></div></form>`;
+}
+
+/* ---------- Bericht ---------- */
+const REPCSS=`body{font:11pt/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18mm}h1{font-size:20pt;margin:0 0 4px}h2{font-size:14pt;border-bottom:2px solid #111;padding-bottom:3px;margin:22px 0 8px;page-break-after:avoid}h3{font-size:12pt;margin:14px 0 6px}table{border-collapse:collapse;width:100%;font-size:9.5pt;margin-bottom:8px}th,td{border:1px solid #888;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right;white-space:nowrap}.kopf td{border:0;padding:1px 8px 1px 0}.prot{page-break-inside:avoid;margin-bottom:14px}.bad{color:#b00;font-weight:bold}.ok{color:#176b30;font-weight:bold}.foto{page-break-inside:avoid;margin:10px 0}.foto img{max-width:100%;max-height:230mm;border:1px solid #999}.sig{display:flex;gap:40px;margin-top:40px}.sig div{flex:1;border-top:1px solid #111;padding-top:4px;font-size:9pt}@media print{body{margin:0}}`;
+async function blobToData(url){const r=await fetch(url);const b=await r.blob();return await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(b)})}
+async function buildReport(withFotos){
+  const p=S.projekt,bets=S.bet.filter(b=>b.datum>=S.uekFrom&&b.datum<=S.uekTo).sort((a,b)=>(a.datum+(a.beginn||'')).localeCompare(b.datum+(b.beginn||''))),ls=S.ls.filter(l=>bets.some(b=>b.id===l.betonage)),bil=probenBilanz(ls),hs=hinweise(bets);
+  const e=esc;let h=`<h1>Betoniertagebuch – Dokumentation Überwachungsklasse 2</h1><p>Zeitraum ${e(dDE(S.uekFrom))} bis ${e(dDE(S.uekTo))} · erstellt ${e(new Date().toLocaleString('de-DE'))}</p><table class="kopf">${[['Bauvorhaben',p.bv],['Ort',p.ort],['Projekt-Nr.',p.nr],['Bauherr',p.bauherr],['Ausführendes Unternehmen',p.firma],['Bauleiter',[p.bl,p.blTel].filter(Boolean).join(', ')],['Betontechn. Fachkraft',p.fachkraft],['Überwachungsstelle',p.ueStelle],['Ständige Betonprüfstelle',p.pruefstelle],['Anzeige an Überwachungsstelle',p.anzeige&&dDE(p.anzeige)],['Transportbetonwerk(e)',p.lieferant]].map(([a,b])=>`<tr><td><b>${a}</b></td><td>${e(b||'–')}</td></tr>`).join('')}</table>`;
+  h+=`<h2>1 Übersicht Betonsorten und Probekörper</h2><table><tr><th>Betonsorte</th><th class="n">Menge m³</th><th class="n">LS</th><th class="n">Betoniertage</th><th class="n">Serien Soll</th><th class="n">Serien Ist</th><th>Status</th></tr>${bil.map(r=>`<tr><td>${e(r.k)}</td><td class="n">${f1(r.m3)}</td><td class="n">${r.ls}</td><td class="n">${r.tage}</td><td class="n">${r.serienSoll}</td><td class="n">${r.serienIst}</td><td class="${r.serienIst>=r.serienSoll?'ok':'bad'}">${r.serienIst>=r.serienSoll?'erfüllt':'nicht erfüllt'}</td></tr>`).join('')}<tr><th>Summe</th><th class="n">${f1(sum(ls))}</th><th class="n">${ls.length}</th><th colspan="4"></th></tr></table><p style="font-size:9pt">Prüfhäufigkeit ÜK 2: mind. 3 Probekörper je 300 m³ oder je 3 Betoniertage je Betonsorte, die größere Anzahl ist maßgebend.</p>`;
+  h+=`<h2>2 Betonierprotokolle</h2>`;
+  for(const b of bets){const bl=lsOf(b.id);
+    h+=`<div class="prot"><h3>${e(dDE(b.datum))} – ${e(b.bauteil)}${b.lage?' ('+e(b.lage)+')':''}</h3><table><tr><th>Beginn / Ende</th><td>${e(b.beginn||'–')} / ${e(b.ende||'–')}</td><th>Überwachungsklasse</th><td>${e(b.uek||'ÜK 2')}</td></tr><tr><th>Beton lt. Planung</th><td>${e([b.soll,b.sollExpo,b.sollW].filter(Boolean).join(' ')||'–')}</td><th>Menge Plan / Ist</th><td>${b.plan?f1(num(b.plan)):'–'} / ${f1(sum(bl))} m³</td></tr><tr><th>Witterung</th><td>${e(b.wetter||'–')}, ${e(b.tmin??'–')} … ${e(b.tmax??'–')} °C</td><th>Förderung / Verdichtung</th><td>${e(b.foerder||'–')} / ${e(b.verd||'–')}</td></tr><tr><th>Nachbehandlung</th><td>${e(b.nb||'–')}${b.nbTage?', '+e(b.nbTage)+' Tage':''}</td><th>Ausschalen</th><td>${e(b.aus?dDE(b.aus):'–')}</td></tr><tr><th>Verantwortlich</th><td>${e(b.verantw||'–')}</td><th>Bemerkungen</th><td>${e(b.bem||'–')}</td></tr></table>`;
+    h+=`<table><tr><th>LS-Nr.</th><th>Sorte</th><th class="n">m³</th><th>Belad.</th><th>Ank.</th><th>Entladen</th><th>Augen&shy;schein</th><th class="n">ABM mm</th><th class="n">FB °C</th><th class="n">LP %</th><th>Würfel</th></tr>${bl.map(l=>`<tr><td>${e(l.nr)}</td><td>${e(sorteKey(l))}${l.sortennr?'<br>Nr. '+e(l.sortennr):''}</td><td class="n">${f1(num(l.m3))}</td><td>${e(l.belad||'')}</td><td>${e(l.ank||'')}</td><td>${e(l.eb||'')}–${e(l.ee||'')}</td><td>${e(l.aug||'')}</td><td class="n">${e(l.abm||'')}</td><td class="n">${e(l.fbt||'')}</td><td class="n">${e(l.lp||'')}</td><td>${e(l.wuerfel?l.wuerfel+' '+(l.wbez||''):'')}</td></tr>`).join('')}</table></div>`}
+  h+=`<h2>3 Lieferscheinverzeichnis</h2><table><tr><th>Datum</th><th>LS-Nr.</th><th>Werk</th><th>Kennz.</th><th>Sortennr.</th><th>Betonsorte</th><th>Zement</th><th class="n">w/z</th><th>Zusatzmittel</th><th class="n">m³</th><th>Bauteil</th><th>Foto</th></tr>${bets.flatMap(b=>lsOf(b.id).map(l=>`<tr><td>${e(b.datum.split('-').reverse().join('.'))}</td><td>${e(l.nr)}</td><td>${e(l.werk||'')}</td><td>${e(l.kfz||'')}</td><td>${e(l.sortennr||'')}</td><td>${e(sorteKey(l))}</td><td>${e(l.zement||'')}</td><td class="n">${e(l.wz||'')}</td><td>${e(l.zm||'')}</td><td class="n">${f1(num(l.m3))}</td><td>${e(b.bauteil)}</td><td>${l.foto?'Anl.':'–'}</td></tr>`)).join('')}</table>`;
+  const dr=druckRows(ls);h+=`<h2>4 Druckfestigkeit nach 28 Tagen</h2>${dr.length?`<table><tr><th>Würfel</th><th>LS-Nr.</th><th>Hergestellt</th><th>Bauteil</th><th>Sorte</th><th>Prüfdatum</th><th>Prüfbericht</th><th class="n">Einzelwerte N/mm²</th><th class="n">Mittel</th><th class="n">fck,cube</th><th>Bewertung</th></tr>${dr.map(({l,b,r})=>`<tr><td>${e(l.wbez||'')}</td><td>${e(l.nr)}</td><td>${e(b.datum?b.datum.split('-').reverse().join('.'):'')}</td><td>${e(b.bauteil||'')}</td><td>${e(sorteKey(l))}</td><td>${e(r.pdat?r.pdat.split('-').reverse().join('.'):'')}</td><td>${e(l.pbnr||'')}</td><td class="n">${e(r.vals.map(v=>f1(v)).join(' / '))}</td><td class="n">${r.mean!=null?f1(r.mean):''}</td><td class="n">${r.fck??''}</td><td class="${r.status==='ok'?'ok':(r.status==='nicht ok'||r.status==='faellig')?'bad':''}">${serieTxt(r)}</td></tr>`).join('')}</table><p style="font-size:9pt">Bewertung als Orientierung: Mittel ≥ fck,cube + 1 N/mm² und Einzelwerte ≥ fck,cube − 4 N/mm². Maßgebend ist der Prüfbericht der Betonprüfstelle.</p>`:'<p>Keine Probewürfel im Zeitraum.</p>'}`;
+  h+=`<h2>5 Offene Punkte / Abweichungen</h2>${hs.length?'<ul>'+hs.map(x=>`<li>${e(x)}</li>`).join('')+'</ul>':'<p>Keine.</p>'}<div class="sig"><div>Datum, Bauleiter</div><div>Datum, Betontechn. Fachkraft</div></div>`;
+  if(withFotos){const fl=bets.flatMap(b=>lsOf(b.id).filter(l=>l.foto).map(l=>({l,b})));if(fl.length){h+=`<h2>Anlage – Lieferscheinfotos</h2>`;for(const{l,b}of fl){let src=furl(l);try{if(!src){await signAll([l.foto]);src=furl(l)}src=await blobToData(src)}catch(x){}h+=`<div class="foto"><b>${e(dDE(b.datum))} · ${e(b.bauteil)} · LS ${e(l.nr)}</b><br><img src="${e(src)}" alt="LS ${e(l.nr)}"></div>`}}}
+  return h;
+}
+
+/* ---------- Dialoge ---------- */
+const BF=['datum','bauteil','lage','beginn','ende','uek','soll','sollExpo','sollW','plan','wetter','tmin','tmax','foerder','verd','verantw','nb','nbTage','aus','bem'];
+const LF=['betonage','nr','werk','kfz','sortennr','fk','expo','w','kons','gk','zement','wz','zm','m3','belad','ank','eb','ee','aug','abm','fbt','lp','wuerfel','wbez','bem','pdat','f1','f2','f3','pbnr'];
+let editB=null,editL=null,lFoto=null,lBlob=null;
+function openB(b){editB=b?b.id:null;$('#dlgBT').textContent=b?'Betonage bearbeiten':'Neue Betonage';BF.forEach(k=>{$('#b_'+k).value=b?(b[k]??''):(k==='datum'?S.day:k==='uek'?'ÜK 2':'')});$('#bDel').hidden=!b;$('#dlgB').showModal()}
+function openL(l,betId){
+  editL=l?l.id:null;lFoto=l?.foto?{url:furl(l),pfad:l.foto}:null;lBlob=null;
+  const opts=[...S.bet].sort((a,b)=>b.datum.localeCompare(a.datum)).slice(0,60);
+  $('#l_betonage').innerHTML=opts.map(b=>`<option value="${esc(b.id)}">${esc(dDE(b.datum))} – ${esc(b.bauteil)}</option>`).join('');
+  const bid=l?.betonage||betId||(S.bet.find(b=>b.datum===S.day)||{}).id;
+  LF.forEach(k=>{$('#l_'+k).value=l?(l[k]??''):(k==='aug'?'i. O.':'')});
+  if(bid)$('#l_betonage').value=bid;
+  if(!l){const prev=S.ls.filter(x=>x.betonage===bid).pop();if(prev)['werk','sortennr','fk','expo','w','kons','gk','zement','wz','zm'].forEach(k=>$('#l_'+k).value=prev[k]??'');else{const b=betById(bid);if(b){$('#l_fk').value=b.soll||'';$('#l_expo').value=b.sollExpo||'';$('#l_w').value=b.sollW||''}}}
+  $('#lFile').value='';$('#lReadState').textContent='';showFoto();$('#lDel').hidden=!l;$('#dlgLT').textContent=l?'Lieferschein '+(l.nr||''):'Neuer Lieferschein';
+  $('#dlgL').showModal();$('#l_f1').dispatchEvent(new Event('input',{bubbles:true}));
+}
+function showFoto(){const u=lBlob?URL.createObjectURL(lBlob):lFoto?.url;$('#lPhoto').innerHTML=u?`<img src="${esc(u)}" alt="Lieferscheinfoto">`:'<div class="ph">Noch kein Foto</div>';}
+async function shrink(file){
+  const img=await createImageBitmap(file);const sc=Math.min(1,2000/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',.82));
+}
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click',async ev=>{
+  if(ev.target.tagName==='IMG'&&ev.target.classList.contains('thumb')){$('#zImg').src=ev.target.src;$('#dlgZ').showModal();return}
+  const t=ev.target.closest('button,[data-ls],.bar');if(!t)return;
+  if(t.dataset.close!==undefined){t.closest('dialog').close();return}
+  if(t.dataset.v){S.view=t.dataset.v;render();return}
+  if(t.dataset.day!==undefined){const d=+t.dataset.day;if(d===0)S.day=iso(new Date());else{const x=new Date(S.day+'T12:00');x.setDate(x.getDate()+d);S.day=iso(x)}render();return}
+  if(t.dataset.go){S.day=t.dataset.go;render();return}
+  if(t.id==='newB'||t.id==='newB2'){openB(null);return}
+  if(t.id==='newL'){openL(null);return}
+  if(t.dataset.editb){openB(betById(t.dataset.editb));return}
+  if(t.dataset.addl){openL(null,t.dataset.addl);return}
+  if(t.dataset.ls){const l=S.ls.find(x=>x.id===t.dataset.ls);if(l)openL(l);return}
+  if(t.id==='bDel'){if(t.dataset.arm){const id=editB;const n=S.ls.filter(l=>l.betonage===id);const fotos=n.map(l=>l.foto).filter(Boolean);try{await del('betonagen',id);S.ls=S.ls.filter(l=>l.betonage!==id);if(fotos.length)sb.storage.from(BUCKET).remove(fotos).catch(()=>{});render()}catch(x){alertIn('#fB','Löschen fehlgeschlagen: '+errMsg(x));return}$('#dlgB').close()}else{t.dataset.arm=1;t.textContent='Wirklich löschen? (inkl. Lieferscheine)';setTimeout(()=>{delete t.dataset.arm;t.textContent='Löschen'},4000)}return}
+  if(t.id==='lDel'){if(t.dataset.arm){const l=S.ls.find(x=>x.id===editL);try{await del('lieferscheine',editL)}catch(x){alertIn('#fL','Löschen fehlgeschlagen: '+errMsg(x));return}if(l?.foto)sb.storage.from(BUCKET).remove([l.foto]).catch(()=>{});$('#dlgL').close()}else{t.dataset.arm=1;t.textContent='Wirklich löschen?';setTimeout(()=>{delete t.dataset.arm;t.textContent='Löschen'},4000)}return}
+  if(t.id==='csv'){t.disabled=true;try{const rows=[['Datum','Bauteil','Lage','LS-Nr.','Werk','Sortennr.','Festigkeitsklasse','Exposition','Feuchtigkeit','Konsistenz','Größtkorn','Zement','w/z','Menge m³','Ankunft','Entladebeginn','Entladeende','Ausbreitmaß','FB-Temp.','LP %','Würfel','Würfel-Bez.','Prüfdatum','f1','f2','f3','Mittel 28 d','Bewertung']];S.ls.map(l=>({l,b:betById(l.betonage)||{}})).sort((x,y)=>(x.b.datum||'').localeCompare(y.b.datum||'')).forEach(({l,b})=>{const r=serie(l);rows.push([b.datum,b.bauteil,b.lage,l.nr,l.werk,l.sortennr,l.fk,l.expo,l.w,l.kons,num(l.gk),l.zement,num(l.wz),num(l.m3),l.ank,l.eb,l.ee,num(l.abm),num(l.fbt),num(l.lp),num(l.wuerfel),l.wbez,l.pdat,num(l.f1),num(l.f2),num(l.f3),r.mean!=null?Math.round(r.mean*10)/10:null,serieTxt(r)].map(v=>v??''))});
+    if(!window.XLSX)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='../stahllisten/vendor/xlsx.full.min.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
+    const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((h,k)=>({wch:k<3?18:12}));XLSX.utils.book_append_sheet(wb,ws,'Einbauliste');
+    const bil=probenBilanz(S.ls);XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Betonsorte','Menge m³','Lieferscheine','Betoniertage','Serien Soll','Serien Ist'],...bil.map(r=>[r.k,Math.round(r.m3*100)/100,r.ls,r.tage,r.serienSoll,r.serienIst])]),'Summen je Sorte');
+    save('Einbauliste_'+project.id+'_'+iso(new Date())+'.xlsx',new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}catch(x){banner('Excel-Export fehlgeschlagen: '+errMsg(x))}t.disabled=false;return}
+  if(t.id==='uPrev'||t.id==='uDl'){const st=$('#uState');st.textContent='Bericht wird erstellt …';const withF=$('#uFoto').checked;S.uekFoto=withF;
+    try{const body=await buildReport(t.id==='uDl'&&withF);if(t.id==='uPrev'){const r=$('#rep');r.hidden=false;r.innerHTML=`<style>#rep h1{font-size:24px}#rep h2{font-size:18px;border-bottom:2px solid #111;margin:20px 0 8px}#rep table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:8px}#rep th,#rep td{border:1px solid #999;padding:3px 5px;color:#111}#rep th{background:#eee}#rep .bad{color:#b00;font-weight:bold}#rep .ok{color:#176b30;font-weight:bold}#rep .kopf td{border:0}#rep .sig{display:flex;gap:40px;margin-top:30px}#rep .sig div{flex:1;border-top:1px solid #111}</style><div class="scroll">${body}</div>`;st.textContent='Vorschau ohne Fotos unten.';r.scrollIntoView({behavior:'smooth'})}
+      else{const doc=`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>UEK2 Betoniertagebuch ${esc(S.uekFrom)}_${esc(S.uekTo)}</title><style>${REPCSS}</style></head><body>${body}</body></html>`;save('UEK2_Betoniertagebuch_'+project.id+'_'+S.uekFrom+'_bis_'+S.uekTo+'.html',new Blob([doc],{type:'text/html'}))}}
+    catch(e){st.textContent='Fehler: '+(e&&e.message||e)}return}
+});
+function save(name,blob){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+  if($('#uState'))$('#uState').textContent='Gespeichert: '+name;
+}
+document.addEventListener('change',e=>{
+  if(e.target.id==='dayPick'&&e.target.value){S.day=e.target.value;render()}
+  if(e.target.id==='uFrom'){S.uekFrom=e.target.value;rUek()}
+  if(e.target.id==='uTo'){S.uekTo=e.target.value;rUek()}
+});
+document.addEventListener('input',e=>{if(/^l_(f[123]|fk)$/.test(e.target.id)){const r=serie({fk:$('#l_fk').value,f1:$('#l_f1').value,f2:$('#l_f2').value,f3:$('#l_f3').value,betonage:$('#l_betonage').value});$('#l_eval').textContent=r.mean!=null?'Mittel '+f1(r.mean)+' N/mm², Min. '+f1(r.minV)+(r.fck!=null?' · Soll fck,cube '+r.fck+' → '+serieTxt(r):''):'Prüfdatum wird beim Speichern auf Betoniertag + 28 Tage gesetzt, wenn Würfel hergestellt wurden.'}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;const pos=e.target.selectionStart;rEinbau();const q=$('#q');q.focus();q.setSelectionRange(pos,pos)}});
+$('#lFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('#lReadState').textContent='Foto wird vorbereitet …';try{lBlob=await shrink(f)}catch(x){lBlob=f}$('#lReadState').textContent='';showFoto()});
+$('#fB').addEventListener('submit',async e=>{e.preventDefault();const d={};BF.forEach(k=>d[k]=$('#b_'+k).value.trim());const id=editB||crypto.randomUUID();try{await put('betonagen',id,d);S.day=d.datum;$('#dlgB').close();render()}catch(x){alertIn('#fB','Speichern fehlgeschlagen: '+errMsg(x))}});
+$('#fL').addEventListener('submit',async e=>{e.preventDefault();const btn=$('#lSave');btn.disabled=true;const d={};LF.forEach(k=>d[k]=$('#l_'+k).value.trim());const id=editL||crypto.randomUUID();
+  if(num(d.wuerfel)&&!d.pdat){const b=betById(d.betonage);if(b&&b.datum)d.pdat=plusDays(b.datum,28)}
+  try{
+    if(lBlob){btn.textContent='Foto wird hochgeladen …';const pfad=`${project.id}/${id}/${Date.now()}.jpg`;const up=await sb.storage.from(BUCKET).upload(pfad,lBlob,{contentType:'image/jpeg',upsert:false});if(up.error)throw up.error;const old=lFoto?.pfad;lFoto={pfad,url:''};if(old)sb.storage.from(BUCKET).remove([old]).catch(()=>{});await signAll([pfad])}
+    d.foto=lFoto?lFoto.pfad:'';
+    d.erfasst=new Date().toISOString();await put('lieferscheine',id,d);$('#dlgL').close();
+  }catch(x){alertIn('#fL','Speichern fehlgeschlagen: '+errMsg(x))}
+  btn.disabled=false;btn.textContent='Speichern';});
+function alertIn(sel,msg){const f=$(sel+' .db');let b=f.querySelector('.banner');if(!b){b=document.createElement('div');b.className='banner';f.prepend(b)}b.textContent=msg}
+document.addEventListener('submit',async e=>{if(e.target.id!=='fP')return;e.preventDefault();const p={};e.target.querySelectorAll('input').forEach(i=>p[i.id.slice(2)]=i.value.trim());try{await putProjekt(p);$('#pState').textContent='Gespeichert.'}catch(x){$('#pState').textContent='Fehler: '+errMsg(x)}});
+boot();
+}
+</script>
