@@ -371,11 +371,11 @@ function toast(msg){ const d=document.createElement('div'); d.className='toast';
 // Nenngewichte kg/m nach DIN 488
 const KGM={6:.222,8:.395,10:.617,12:.888,14:1.21,16:1.58,20:2.47,25:3.85,28:4.83,32:6.31,40:9.86};
 const DIAS=Object.keys(KGM).map(Number);
-const catLabel=k=>k.startsWith('d')?'Ø '+k.slice(1):k==='M'?'Matten':k.startsWith('M:')?'Matte '+k.slice(2):k==='K'?'Unterstützungskörbe':k==='S'?'Sonstiges':k;
-const catOrder=k=>k.startsWith('d')?+k.slice(1):k.startsWith('M')?(k==='M'?500:501):k==='K'?600:900;
+const catLabel=k=>k.startsWith('d')?'Ø '+k.slice(1):k==='M'?'Matten':k.startsWith('M:')?'Matte '+k.slice(2):k==='K'?'Unterstützungskörbe':k==='A'?'Abstandhalter':k==='S'?'Sonstiges':k;
+const catOrder=k=>k.startsWith('d')?+k.slice(1):k.startsWith('M')?(k==='M'?500:501):k==='K'?600:k==='A'?610:900;
 const catSort=(a,b)=>catOrder(a)-catOrder(b)||a.localeCompare(b);
 const catGroup=k=>k.startsWith('M')?'M':k; // Matten im Dashboard zusammenfassen
-const CAT_OPTS=[...DIAS.map(d=>'d'+d),'M','K','S'];
+const CAT_OPTS=[...DIAS.map(d=>'d'+d),'M','K','A','S'];
 
 // ---------- Datenbank (Supabase) ----------
 const SB_DEFAULT={url:'https://sazhfayopozqcluvmqqu.supabase.co',key:'sb_publishable_ZXiMVG3_xnblRTtMfJuJtA_kDgPuFLU'}; // Supabase-Projekt riedel-stahllisten
@@ -547,8 +547,8 @@ function dlSummary(pid){ const m=new Map();
   S.plans.filter(pl=>pl.projectId===pid).forEach(pl=>dlRows(pl).forEach(x=>{ const k=(x.typ||'ohne Typ').trim(); const r=m.get(k)||{typ:k,stk:0,m:0,b:0,g:0,plans:new Set()};
     r.stk+=+x.stk||0; r.m+=dlM(x); if(x.st) r.b+=+x.stk||0; if(x.st==='geliefert') r.g+=+x.stk||0; r.plans.add(pl.nr); m.set(k,r); }));
   return [...m.values()].sort((a,b)=>a.typ.localeCompare(b.typ,'de',{numeric:true})); }
-// Sorten wie in der Excel: BST S = Stabstahl, BSTM = Matten, ABSTA = Unterstützungskörbe
-const grpKg=(l,g)=>sum((l.items||[]).filter(i=>g==='bst'?i.cat.startsWith('d'):g==='m'?i.cat.startsWith('M'):g==='k'?i.cat==='K':i.cat==='S'),i=>+i.kg);
+// Sorten wie in der Excel: BST S = Stabstahl, BSTM = Matten, ABSTA = Unterstützungskörbe und Abstandhalter
+const grpKg=(l,g)=>sum((l.items||[]).filter(i=>g==='bst'?i.cat.startsWith('d'):g==='m'?i.cat.startsWith('M'):g==='k'?i.cat==='K'||i.cat==='A':i.cat==='S'),i=>+i.kg);
 
 // ---------- Routing ----------
 let tab='uebersicht';
@@ -678,7 +678,7 @@ let planFilter='';
 function tabPlans(p,c,plans){
   plans=plans.slice().sort((a,b)=>String(a.nr).localeCompare(String(b.nr),'de',{numeric:true}));
   let h=`<section style="margin-top:18px">${reportBox('plaene')}<div class="drop" id="planDrop"><p><b>Pläne hochladen:</b> Eine oder mehrere Plan-PDFs hierher ziehen. Plan-Nr. und Index kommen aus dem Dateinamen (z. B. <code>BFS_88160_B_T_5_BP_U1_2233_01</code>: Index 01). Ein höherer Index ersetzt den alten Plan; Stahllisten mit derselben Nummer werden automatisch zugeordnet.${p.slAufPlan?' <b>Stahllisten auf dem Plan</b> (Rundstahl- und Mattenliste) werden beim Upload ausgelesen und direkt als Stahlliste angelegt; ein neuer Plan-Index ersetzt sie.':''}</p>
-    <div style="display:flex;gap:8px"><label class="btn" style="flex-direction:row" tabindex="0">Dateien wählen<input type="file" id="planFiles" multiple accept="application/pdf,image/*,.dwg,.dxf" hidden></label><button class="btn sec" id="planNew" type="button">Ohne Datei anlegen</button></div></div>`;
+    <div style="display:flex;gap:8px"><label class="btn" style="flex-direction:row" tabindex="0">Dateien wählen<input type="file" id="planFiles" multiple accept="application/pdf,image/*,.dwg,.dxf" hidden></label><button class="btn sec" id="planNew" type="button">Ohne Datei anlegen</button><button class="btn sec" id="planReadAll" type="button" title="Für alle Pläne mit PDF, die noch keine Stahlliste haben, die Stahlliste vom Plan auslesen (Rundstahl, Matten, Unterstützungskörbe, Abstandhalter) und mit der Plan-Nr. anlegen">Stahllisten aus Plänen auslesen</button></div></div>`;
   const nChk=plans.filter(pl=>zuPruefen(pl)||S.lists.some(l=>l.planId===pl.id&&zuPruefen(l))).length;
   const nVor=plans.filter(istVorab).length;
   if(planFilter==='pruefen'&&!nChk||planFilter==='vorab'&&!nVor) planFilter='';
@@ -719,11 +719,23 @@ function tabPlans(p,c,plans){
       else { pl={id:uid(),projectId:p.id,nr,idx,title:a?a.title:'',date:today(),fileId:rec.id,fileName:f.name,...ext}; S.plans.push(pl);
         lines.push([st==='V'?'warn':'ok',`${esc(nr)}: ${esc(standLbl(st,idx))} angelegt${st==='V'?' – <b>Vorabzug</b>, noch nicht freigegeben':''}`]); }
       if(slPlan&&(!a||/^BP/i.test(a.nr))) await listFromPlan(p,pl,f,lines); }
+    if(!slPlan&&files.length) lines.push(['info','Stahllisten wurden nicht vom Plan ausgelesen (im Projekt ist „Stahllisten stehen auf den Bewehrungsplänen“ nicht angekreuzt). Stehen die Listen auf den Plänen, „Stahllisten aus Plänen auslesen“ klicken.']);
     const linked=linkLists(p.id); linked.forEach(([l,pl])=>lines.push(['ok',`Stahlliste ${esc(l.nr)} dem Plan ${esc(pl.nr)} zugeordnet`]));
     await save(); setReport('plaene',lines); renderProject(p.id); };
   $('planFiles').onchange=e=>{ if(e.target.files.length) add([...e.target.files]); };
   dropZone($('planDrop'),add);
   $('planNew').onclick=()=>editPlan(null);
+  $('planReadAll').onclick=async e=>{ const b=e.currentTarget, lines=[];
+    const todo=S.plans.filter(pl=>pl.projectId===p.id&&pl.fileId&&/\.pdf$/i.test(pl.fileName||'')&&!S.lists.some(l=>l.planId===pl.id&&!l.ersetzt));
+    if(!todo.length){ alert('Alle Pläne mit PDF haben schon eine Stahlliste. Zum erneuten Auslesen im Reiter „Stahllisten“ „Bestand prüfen“ nutzen.'); return; }
+    if(!confirm(`Stahllisten von ${todo.length} Plan${todo.length>1?'en':''} auslesen und anlegen?\n\n${todo.slice(0,15).map(x=>x.nr).join(', ')}${todo.length>15?' …':''}`)) return;
+    b.disabled=true;
+    try{ for(let i=0;i<todo.length;i++){ const pl=todo[i]; b.textContent=`Lese ${i+1} / ${todo.length} …`;
+        const f=await getFile(pl.fileId); if(!f){ lines.push(['warn',`${esc(pl.nr)}: Plan-Datei nicht gefunden`]); continue; }
+        await listFromPlan(p,pl,new File([f.blob],pl.fileName,{type:f.type||'application/pdf'}),lines); }
+      await save(); setReport('plaene',lines); }
+    catch(err){ console.error(err); alert('Auslesen abgebrochen: '+errMsg(err)); }
+    renderProject(p.id); };
   document.querySelectorAll('[data-editplan]').forEach(b=>b.onclick=()=>editPlan(S.plans.find(x=>x.id===b.dataset.editplan)));
   document.querySelectorAll('[data-dlplan]').forEach(b=>b.onclick=()=>editPlan(S.plans.find(x=>x.id===b.dataset.dlplan),{dl:true}));
   document.querySelectorAll('[data-chkplan]').forEach(b=>b.onclick=async()=>{ markGeprueft(S.plans.find(x=>x.id===b.dataset.chkplan)); await save(); renderProject(p.id); });
@@ -800,6 +812,7 @@ function markGeprueft(x){ delete x.pruefen; x.geprueft=today(); }
 // Bestand nachträglich prüfen: gespeicherte Dateien erneut auslesen und wie beim Upload markieren.
 // Bereits als geprüft bestätigte und ersetzte Einträge bleiben unberührt.
 async function pruefBestand(pid,prog){ const lines=[], fix=[];
+  syncListNr(pid).forEach(([l,was])=>lines.push(['ok',`Stahlliste ${esc(was)} → Nummer des Plans ${esc(l.nr)}`]));
   S.plans.filter(x=>x.projectId===pid&&!x.geprueft&&x.fileName&&!planCode(x)&&!parseAlbus(x.fileName)).forEach(pl=>{
     setPruef(pl,'nr','Dateiname nicht nach Plancodierung – Plan-Nr. und Index prüfen'); });
   const ls=S.lists.filter(l=>l.projectId===pid&&!l.ersetzt&&!l.geprueft);
@@ -832,9 +845,16 @@ async function pruefBestand(pid,prog){ const lines=[], fix=[];
 function pruefBox(el,x){ const g=pruefGruende(x);
   el.innerHTML=g.length?`<div class="chkbox"><b>Nach dem Upload zu prüfen:</b><ul>${g.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><label><input type="checkbox" class="chkDone"> Geprüft – Markierung entfernen</label></div>`:'';
   return ()=>!!el.querySelector('.chkDone:checked'); }
+// Nummer der Stahlliste = Nummer des zugeordneten Bewehrungsplans. Die ursprüngliche Nummer (z. B. aus dem
+// Dateinamen der Liste) bleibt als srcNr erhalten, damit ein neuer Index derselben Liste weiterhin gefunden wird.
+function nrVomPlan(l,pl){ if(!l||!pl||!pl.nr||l.nr===pl.nr) return false; if(l.srcNr==null) l.srcNr=l.nr; l.nr=pl.nr; return true; }
+// Alle gültigen Listen eines Projekts mit Plan auf die Plan-Nr. bringen; Rückgabe: geänderte Listen [l, alte Nr.]
+function syncListNr(pid){ const out=[];
+  S.lists.filter(l=>l.projectId===pid&&!l.ersetzt&&l.planId).forEach(l=>{ const was=l.nr; if(nrVomPlan(l,S.plans.find(x=>x.id===l.planId))) out.push([l,was]); });
+  return out; }
 // Stahllisten ohne Plan nachträglich zuordnen (z. B. wenn der Plan nach der Liste kommt)
 function linkLists(pid){ const out=[];
-  S.lists.filter(l=>l.projectId===pid&&!l.planId).forEach(l=>{ const m=matchPlan(pid,listCode(l)); if(m.plan){ l.planId=m.plan.id; setPruef(l,'plan'); if(!l.title) l.title=m.plan.title||''; out.push([l,m.plan]); } });
+  S.lists.filter(l=>l.projectId===pid&&!l.planId).forEach(l=>{ const m=matchPlan(pid,listCode(l)); if(m.plan){ l.planId=m.plan.id; setPruef(l,'plan'); if(!l.title) l.title=m.plan.title||''; nrVomPlan(l,m.plan); out.push([l,m.plan]); } });
   return out; }
 // Stahlliste direkt vom Plan (Projekte mit „Stahllisten auf den Bewehrungsplänen“): Rundstahl- und Mattenliste
 // auslesen und als Stahlliste des Plans anlegen. Ein neuer Plan-Index ersetzt die vom alten Index angelegte Liste
@@ -903,12 +923,13 @@ function tabLists(p,c){
   const add=async files=>{ const lines=[];
     for(const f of files){ const c=parseCode(f.name);
       const nr=c?c.nr:f.name.replace(/\.[^.]+$/,'');
-      const olds=S.lists.filter(l=>l.projectId===p.id&&!l.ersetzt&&(l.nr===nr||listCode(l)?.nr===nr));
+      const olds=S.lists.filter(l=>l.projectId===p.id&&!l.ersetzt&&(l.nr===nr||l.srcNr===nr||listCode(l)?.nr===nr));
       if(c&&olds.some(l=>idxNum(l.idx)>=idxNum(c.idx))){ lines.push(['info',`${esc(nr)}: Index ${esc(c.idx)} übersprungen – ein gleicher oder höherer Index ist schon vorhanden`]); continue; }
       let r={items:[]}; try{ r=await parseSteel(f); }catch(e){ r={items:[],err:e.message}; }
       const rec=await putFile(f), ref=planFromRef(p.id,r.planRef), pl=ref?{plan:ref}:matchPlan(p.id,c);
       const l={id:uid(),projectId:p.id,nr,idx:c?c.idx:'',planId:pl.plan?pl.plan.id:'',date:today(),title:pl.plan?.title||'',ersetzt:false,items:cleanItems(r.items||[]),fileId:rec.id,fileName:f.name};
       if(c) l.code=c;
+      if(pl.plan) nrVomPlan(l,pl.plan);
       if(r.matNetto) l.mattenNetto=r.matNetto;
       const repl=c?await replaceOld(olds):'';
       S.lists.push(l);
@@ -917,7 +938,7 @@ function tabLists(p,c){
       if(warn.length) setPruef(l,'masse','Auslesen: '+warn.join('; '));
       if(!kg) setPruef(l,'kg','keine Gewichte erkannt – von Hand ergänzen');
       if(!pl.plan) setPruef(l,'plan','Plan fehlt: '+pl.why);
-      lines.push([kg&&pl.plan&&!warn.length?'ok':'warn',`${esc(nr)}${l.idx?' Index '+esc(l.idx):''}: ${kg?fmt(kg,1)+' kg':'<b>keine Gewichte erkannt</b> – bitte unter „Bearbeiten“ ergänzen'}, ${pl.plan?'Plan '+esc(pl.plan.nr)+(pl.plan.idx?' / '+esc(pl.plan.idx):''):'<b>'+esc(pl.why)+'</b>'}${repl}${warn.length?' · <b>Bitte prüfen:</b> '+esc(warn.join('; ')):(kg&&r.total?' · stimmt mit Gesamtgewicht überein':'')}`]); }
+      lines.push([kg&&pl.plan&&!warn.length?'ok':'warn',`${esc(l.nr)}${l.nr!==nr?' (Datei '+esc(nr)+')':''}${l.idx?' Index '+esc(l.idx):''}: ${kg?fmt(kg,1)+' kg':'<b>keine Gewichte erkannt</b> – bitte unter „Bearbeiten“ ergänzen'}, ${pl.plan?'Plan '+esc(pl.plan.nr)+(pl.plan.idx?' / '+esc(pl.plan.idx):''):'<b>'+esc(pl.why)+'</b>'}${repl}${warn.length?' · <b>Bitte prüfen:</b> '+esc(warn.join('; ')):(kg&&r.total?' · stimmt mit Gesamtgewicht überein':'')}`]); }
     await save(); setReport('listen',lines); renderProject(p.id); };
   $('listFiles').onchange=e=>{ if(e.target.files.length) add([...e.target.files]); e.target.value=''; };
   dropZone($('listDrop'),add);
@@ -1180,6 +1201,7 @@ function editPlan(pl,opt={}){
     if(pl&&!v.dl) delete pl.dl;
     if(pl) setPruef(pl,'dl',null);
     if(!pl){ pl={id:uid(),projectId:curPid,...v}; S.plans.push(pl); } else Object.assign(pl,v);
+    S.lists.filter(l=>l.planId===pl.id&&!l.ersetzt).forEach(l=>nrVomPlan(l,pl));
     if(chkDone()) markGeprueft(pl);
     if(f){ if(pl.fileId) await delFile(pl.fileId); const rec=await putFile(f); pl.fileId=rec.id; pl.fileName=f.name; }
     await save(); renderProject(curPid); });
@@ -1258,8 +1280,9 @@ function editList(l,presetPlan){
       zub:Object.fromEntries([...$('lZub').querySelectorAll('[data-zub]')].filter(s=>s.value).map(s=>[s.dataset.zub,s.value])),
       lfm:lfm.filter(x=>String(x.typ).trim()&&+x.m>0).map(x=>({typ:String(x.typ).trim(),m:+x.m}))};
     if(newCode) v.code=newCode;
+    { const vp=S.plans.find(x=>x.id===v.planId); if(vp&&vp.nr&&(!v.nr||!l||l.planId!==v.planId||v.nr===l.srcNr)){ if(v.nr&&v.nr!==vp.nr) v.srcNr=l?.srcNr??v.nr; v.nr=vp.nr; } }
     // Neuer Index derselben Liste: ältere Indizes überschreiben bzw. als ersetzt markieren
-    if(!v.ersetzt&&v.idx){ const olds=S.lists.filter(x=>x.projectId===curPid&&(x.nr===v.nr||listCode(x)?.nr===v.nr)&&x.id!==l?.id&&!x.ersetzt&&idxNum(x.idx??listCode(x)?.idx)<idxNum(v.idx));
+    if(!v.ersetzt&&v.idx){ const olds=S.lists.filter(x=>x.projectId===curPid&&(x.nr===v.nr||listCode(x)?.nr===v.nr)&&x.id!==l?.id&&(!v.planId||!x.planId||x.planId===v.planId)&&!x.ersetzt&&idxNum(x.idx??listCode(x)?.idx)<idxNum(v.idx));
       const msg=await replaceOld(olds); if(msg) toast(v.nr+msg.replace(/<[^>]+>/g,'')); }
     if(!l){ l={id:uid(),projectId:curPid,...v}; S.lists.push(l); } else Object.assign(l,v);
     if(parseWarn) setPruef(l,'masse',parseWarn.length?'Auslesen: '+parseWarn.join('; '):null);
@@ -1376,21 +1399,24 @@ function parseStueckliste(lines){
   const rePos=new RegExp('^(\\d{1,4})\\s+(\\d{1,5})\\s+(\\d{1,2})\\s+(\\d+,\\d{2,3})\\s+'+D+'\\s+'+D+'$'); // Pos Stück Ø L G Lges
   const reKorb=new RegExp('^([A-Za-z][\\w./-]*)\\s+(\\d,\\d{2,4})\\s+(\\d{1,5})\\s+'+D+'\\s+'+D+'$');   // Typ kg/m Stück m kg
   const reMat=new RegExp('^(\\d{1,5})\\s+([QRNK]\\s?\\d{3}\\s?-?\\s?[AE]?)\\s+'+D+'$','i');           // Anzahl Typ kg
-  const out={dia:{},pos:{},posN:0,korb:{},mat:{},rundTotal:null,korbTotal:null,matBrutto:null,matNetto:null};
+  const out={dia:{},pos:{},posN:0,korb:{},abst:{},abstPos:{},mat:{},rundTotal:null,korbTotal:null,abstTotal:null,matBrutto:null,matNetto:null};
   let sec='', inSum=false;
   for(const line of lines){
     const l=line.trim(), c=l.replace(/\s+/g,'').toUpperCase();
     if(/RUNDSTAHL-?STÜCKLISTE|STABSTAHL-?STÜCKLISTE/.test(c)){ sec='rund'; inSum=false; continue; }
     if(/UNTERSTÜTZUNGSKÖRBE|UNTERSTUETZUNGSKOERBE/.test(c)){ sec='korb'; inSum=false; continue; }
+    if(/^ABSTANDS?HALTER/.test(c)){ sec='abst'; inSum=false; continue; }
     if(/^BIEGELISTE|SCHNEIDESKIZZE/.test(c)){ sec='skip'; inSum=false; continue; }
     if(/^MATTENGEWICHTE/.test(c)){ sec='matte'; continue; }
     if(/^GESAMTMENGE/.test(c)){ inSum=true; continue; }
     const gt=c.match(/^GESAMTGEWICHT(\d{1,3}(?:\.\d{3})*,\d+)$/);
-    if(gt){ const v=num(gt[1]); if(sec==='rund') out.rundTotal=(out.rundTotal||0)+v; else if(sec==='korb') out.korbTotal=(out.korbTotal||0)+v; inSum=false; continue; }
+    if(gt){ const v=num(gt[1]); if(sec==='rund') out.rundTotal=(out.rundTotal||0)+v; else if(sec==='korb') out.korbTotal=(out.korbTotal||0)+v; else if(sec==='abst') out.abstTotal=(out.abstTotal||0)+v; inSum=false; continue; }
     let m;
     if(sec==='rund'&&inSum&&(m=l.match(reSum))){ const d=+m[1], kgm=num(m[2]); if(KGM[d]&&Math.abs(kgm-KGM[d])<=KGM[d]*.03) out.dia[d]=(out.dia[d]||0)+num(m[4]); continue; }
     if(sec==='rund'&&!inSum&&(m=l.match(rePos))){ const d=+m[3]; if(KGM[d]){ out.pos[d]=(out.pos[d]||0)+(+m[2])*num(m[5]); out.posN++; } continue; }
     if(sec==='korb'&&inSum&&(m=l.match(reKorb))){ out.korb[m[1]]=(out.korb[m[1]]||0)+num(m[5]); continue; }
+    // Abstandhalter: Gesamtmenge je Typ wie bei den Körben; ohne Gesamtmenge zählen die Einzelzeilen
+    if(sec==='abst'&&(m=l.match(reKorb))){ const o=inSum?out.abst:out.abstPos; o[m[1]]=(o[m[1]]||0)+num(m[5]); continue; }
     if(sec==='matte'){
       if((m=l.match(reMat))){ const k=m[2].replace(/\s|-/g,'').toUpperCase(); out.mat[k]=(out.mat[k]||0)+num(m[3]); continue; }
       if((m=c.match(/^BRUTTO(\d{1,3}(?:\.\d{3})*,\d+)/))){ out.matBrutto=num(m[1]); continue; }
@@ -1398,7 +1424,8 @@ function parseStueckliste(lines){
     }
   }
   const has=o=>Object.keys(o).length>0;
-  if(!has(out.dia)&&!has(out.pos)&&!has(out.mat)&&!has(out.korb)) return null;
+  if(!has(out.abst)) out.abst=out.abstPos;
+  if(!has(out.dia)&&!has(out.pos)&&!has(out.mat)&&!has(out.korb)&&!has(out.abst)) return null;
   const acc={}, checks=[], parts=[];
   const dia=has(out.dia)?out.dia:out.pos;
   Object.entries(dia).forEach(([d,kg])=>acc['d'+d]=kg);
@@ -1411,11 +1438,14 @@ function parseStueckliste(lines){
   const korbSum=sum(Object.values(out.korb),v=>v);
   if(korbSum){ acc.K=korbSum; parts.push(`Unterstützungskörbe ${fmt(korbSum,1)} kg (${Object.keys(out.korb).join(', ')})`); }
   if(out.korbTotal!=null&&Math.abs(korbSum-out.korbTotal)>Math.max(1,out.korbTotal*.005)) checks.push(`Unterstützungskörbe: erkannt ${fmt(korbSum,1)} kg, Gesamtgewicht laut Liste ${fmt(out.korbTotal,1)} kg`);
+  const abstSum=sum(Object.values(out.abst),v=>v);
+  if(abstSum){ acc.A=abstSum; parts.push(`Abstandhalter ${fmt(abstSum,1)} kg (${Object.keys(out.abst).join(', ')})`); }
+  if(out.abstTotal!=null&&Math.abs(abstSum-out.abstTotal)>Math.max(1,out.abstTotal*.005)) checks.push(`Abstandhalter: erkannt ${fmt(abstSum,1)} kg, Gesamtgewicht laut Liste ${fmt(out.abstTotal,1)} kg`);
   const matSum=sum(Object.values(out.mat),v=>v);
   Object.entries(out.mat).forEach(([k,kg])=>acc['M:'+k]=kg);
   if(matSum) parts.push(`Matten ${fmt(matSum,1)} kg brutto${out.matNetto?` (netto ${fmt(out.matNetto,1)} kg)`:''}`);
   if(out.matBrutto!=null&&Math.abs(matSum-out.matBrutto)>Math.max(1,out.matBrutto*.005)) checks.push(`Matten: erkannt ${fmt(matSum,1)} kg, Brutto laut Liste ${fmt(out.matBrutto,1)} kg`);
-  const tParts=[out.rundTotal,out.korbTotal,out.matBrutto].filter(v=>v!=null);
+  const tParts=[out.rundTotal,out.korbTotal,out.abstTotal,out.matBrutto].filter(v=>v!=null);
   return {acc,how:parts.join(' · '),checks,total:tParts.length?sum(tParts,v=>v):null,matNetto:out.matNetto};
 }
 
@@ -1641,6 +1671,33 @@ function vEvalTable(name,mat,rows,tot,acc,checks,notes){
   if(tot!=null&&!isNaN(tot)){ if(!vNear(tabKg,tot,.005)) checks.push(name+': Positionen ergeben '+fmt(tabKg,2)+' kg, Gesamtgewicht laut Liste '+fmt(tot,2)+' kg'); }
   else if(tot!==null||n) checks.push(name+': Gesamtgewicht '+(tot===null?'nicht gefunden':'nicht lesbar'));
   return {n,kg:tabKg}; }
+// Art einer Tabelle auf dem Plan am Titel erkennen. In der CAD-Strichschrift sind U, ü, ö nicht angelernt
+// und werden als „?“ gelesen – deshalb dürfen diese Stellen beliebig sein.
+function vKind(t){ t=String(t||'').replace(/\s+/g,'');
+  if(/^matten-?liste$/i.test(t)) return 'mat';
+  if(/^.{0,6}stahl-?liste$/i.test(t)) return 'rund';
+  if(/^.?nterst.{1,2}tzungsk.{1,2}rbe$/i.test(t)) return 'K';
+  if(/^.?bstands?halter$/i.test(t)) return 'A';
+  return null; }
+const KIND_NAME={mat:'Mattenliste',rund:'Rundstahlliste',K:'Unterstützungskörbe',A:'Abstandhalter'};
+// Tabelle „Unterstützungskörbe“ bzw. „Abstandhalter“ auswerten: je Zeile (Pos. und/oder Typ) ist das Gewicht die letzte Zahl.
+// Gegengeprüft wird gegen das Gesamtgewicht; steht keine Gewichtsspalte (kg) in der Kopfzeile, wird nichts geraten.
+function vEvalZub(name,cat,rows,tot,acc,checks){ let tabKg=0, n=0, head=false; const typs=[];
+  for(const tk of rows){ const cells=tk.map(x=>String(x||'').trim()).filter(Boolean); if(!cells.length) continue;
+    const nums=cells.map(vNum);
+    if(nums.every(isNaN)){ if(/kg|gew/i.test(cells.join(' '))) head=true; continue; }
+    const pos=vIsPos(cells[0]), typ=cells.find((c,i)=>(i>0||!pos)&&/[a-zäöü]/i.test(c)&&isNaN(vNum(c)))||'';
+    if(!pos&&!typ) continue;
+    const vals=nums.map((v,i)=>pos&&i===0?NaN:v).filter(v=>!isNaN(v));
+    if(!vals.length) continue;
+    const line=cells.join('  '), w=vals[vals.length-1];
+    if(!head){ checks.push(name+': keine Gewichtsspalte (kg) erkannt – Zeile „'+line+'“ bitte von Hand eintragen'); continue; }
+    if(/\?/.test(line)) checks.push(name+(pos?' Pos. '+cells[0]:'')+': Zeichen nicht sicher erkannt: '+line);
+    if(typ&&!typs.includes(typ)) typs.push(typ);
+    acc[cat]=(acc[cat]||0)+w; tabKg+=w; n++; }
+  if(tot!=null&&!isNaN(tot)){ if(!vNear(tabKg,tot,.005)) checks.push(name+': Positionen ergeben '+fmt(tabKg,2)+' kg, Gesamtgewicht laut Liste '+fmt(tot,2)+' kg'); }
+  else if(n) checks.push(name+': Gesamtgewicht '+(tot===null?'nicht gefunden':'nicht lesbar'));
+  return {n,kg:tabKg,typs}; }
 // Tabellen „Rundstahlliste“ und „Mattenliste“ in CAD-Strichschrift auf allen Seiten suchen und auslesen.
 // Zellen werden über die senkrechten Tabellenlinien getrennt (Zahlen benachbarter Spalten verschmelzen sonst
 // bzw. Zahlen mit Lücke zerfallen); die Tabelle endet am „Gesamtgewicht“, an der nächsten Tabelle oder an einer großen Lücke.
@@ -1648,10 +1705,10 @@ async function parseVecTables(pdf){
   const acc={}, checks=[], parts=[], notes=[], raw=[]; let total=0, nTab=0;
   for(let pn=1;pn<=Math.min(pdf.numPages,5);pn++){
     const segs=await vSegments(await pdf.getPage(pn)), W=vWords(segs);
-    const titles=W.filter(w=>w.chars.length>=10&&w.chars.length<=16&&/^.{0,6}stahlliste$|^mattenliste$/i.test(vRead(w)));
+    const titles=W.filter(w=>w.chars.length>=10&&w.chars.length<=22&&vKind(vRead(w)));
     const hor=segs.filter(s=>Math.abs(s.a[1]-s.b[1])<.2&&Math.abs(s.a[0]-s.b[0])>3).map(s=>({...s,x0:Math.min(s.a[0],s.b[0]),x1:Math.max(s.a[0],s.b[0])}));
     const ver=segs.filter(s=>Math.abs(s.a[0]-s.b[0])<.2&&Math.abs(s.a[1]-s.b[1])>1).map(s=>({x:(s.a[0]+s.b[0])/2,y0:Math.min(s.a[1],s.b[1]),y1:Math.max(s.a[1],s.b[1])}));
-    for(const t of titles){ const mat=/^matten/i.test(t.text), cx=(t.x0+t.x1)/2, H=t.y1-t.y0;
+    for(const t of titles){ const kind=vKind(t.text), mat=kind==='mat', cx=(t.x0+t.x1)/2, H=t.y1-t.y0;
       // Tabellenbreite: erste durchgehende Linie unter dem Titel
       const ln=hor.filter(s=>s.a[1]<t.y0&&s.a[1]>t.y0-2*H&&s.x0<cx&&s.x1>cx).sort((a,b)=>b.a[1]-a.a[1])[0];
       let x0=t.x0-20*H, x1=t.x1+20*H;
@@ -1673,7 +1730,7 @@ async function parseVecTables(pdf){
         const cells=Array(cuts.length+1).fill('');
         for(const w of r.ws){ vRead(w); w.chars.forEach((c,i)=>{ const m=(c.x0+c.x1)/2; let k=0; while(k<cuts.length&&m>cuts[k]) k++; cells[k]+=w.text[i]||''; }); }
         return cells.map(s=>s.replace(/^[.:]+|[.:]+$/g,'')); };
-      const name=mat?'Mattenliste':'Rundstahlliste', tab=[]; let tot=undefined, prevY=null;
+      const name=KIND_NAME[kind], tab=[]; let tot=undefined, prevY=null;
       const rowH=(()=>{ const hs=rows.map(r=>r.y1-r.y0).filter(h=>h>.1).sort((a,b)=>a-b); return hs[Math.floor(hs.length/2)]||H; })();
       raw.push(name+' (Seite '+pn+')'+(cuts.length>=4?' · '+(cuts.length+1)+' Spalten':''));
       for(const r of rows){
@@ -1686,24 +1743,29 @@ async function parseVecTables(pdf){
       if(cuts.length>=4){ // Spalten, die in keiner Zeile etwas enthalten, entfernen (Zeilen bleiben spaltengleich)
         const keep=tab.reduce((k,r)=>{ r.forEach((s,i)=>{ if(s) k.add(i); }); return k; },new Set([0]));
         for(let i=0;i<tab.length;i++) tab[i]=tab[i].filter((_,j)=>keep.has(j)); }
-      const e=vEvalTable(name,mat,tab,tot,acc,checks,notes);
+      const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes);
       if(tot) total+=tot;
-      nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'); } }
+      nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'+(e.typs&&e.typs.length?' ('+e.typs.join(', ')+')':'')); } }
   if(!nTab) return null;
   if(notes.length) parts.push(notes.join(', ')+' als Unterstützungskörbe');
   return {acc,how:parts.join(' · '),checks,total:total||null,raw:raw.join('\n')}; }
 // Dieselben Tabellen als echter PDF-Text (Pläne, deren Listen nicht als Strichschrift gezeichnet sind)
 function parseTextTables(lines){
   const acc={}, checks=[], parts=[], notes=[]; let total=0, nTab=0;
-  const isTitle=l=>/^(rund|stab)?stahl-?liste\b|^matten-?liste\b/i.test(l.replace(/\s+/g,''))||/^(rundstahl|stabstahl|matten)\s*-?\s*liste\b/i.test(l.trim());
+  const kindOf=l=>{ const c=l.replace(/\s+/g,''), t=l.trim();
+    if(/^matten-?liste/i.test(c)||/^matten\s*-?\s*liste\b/i.test(t)) return 'mat';
+    if(/^(rund|stab)?stahl-?liste/i.test(c)||/^(rundstahl|stabstahl)\s*-?\s*liste\b/i.test(t)) return 'rund';
+    if(/^unterst(ü|ue)tzungsk(ö|oe)rbe/i.test(c)) return 'K';
+    if(/^abstands?halter/i.test(c)&&!/\d/.test(c)) return 'A';
+    return null; }, isTitle=l=>!!kindOf(l);
   for(let i=0;i<lines.length;i++){ if(!isTitle(lines[i])) continue;
-    const mat=/^\s*matten/i.test(lines[i]), name=mat?'Mattenliste':'Rundstahlliste', tab=[]; let tot=null;
+    const kind=kindOf(lines[i]), mat=kind==='mat', name=KIND_NAME[kind], tab=[]; let tot=null;
     for(let j=i+1;j<Math.min(lines.length,i+150);j++){ const l=lines[j].trim(); if(isTitle(l)) break;
       if(/^gesamt\s*-?\s*gewicht/i.test(l)){ const vs=(l.match(/\d[\d.,]*/g)||[]).map(vNum).filter(v=>!isNaN(v)); tot=vs.length?vs[vs.length-1]:NaN; break; }
       tab.push(l.replace(/[Øø⌀]\s*/g,'').split(/\s+/).filter(x=>x&&!/^(kg|m|stk\.?)$/i.test(x))); }
-    const e=vEvalTable(name,mat,tab,tot,acc,checks,notes);
+    const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes);
     if(!e.n) continue;
-    if(tot) total+=tot; nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'); }
+    if(tot) total+=tot; nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'+(e.typs&&e.typs.length?' ('+e.typs.join(', ')+')':'')); }
   if(!nTab) return null;
   if(notes.length) parts.push(notes.join(', ')+' als Unterstützungskörbe');
   return {items:Object.entries(acc).sort((a,b)=>catSort(a[0],b[0])).map(([cat,kg])=>({cat,kg:Math.round(kg*10)/10})),total:total||null,how:parts.join(' · '),checks,raw:lines.join('\n'),nr:'',planRef:''}; }
