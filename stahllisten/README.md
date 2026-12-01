@@ -80,6 +80,20 @@ Bei manchen Projekten stehen „Rundstahlliste“ und „Mattenliste“ direkt a
   noch nicht angelernt ist (z. B. „Q“ bei Q-Matten), wird der Mattentyp aus dem Gewicht je m² abgeleitet; sonst
   erscheint die Liste als „prüfen“.
 
+## Stahllisten aus Plänen auslesen, Unterstützungskörbe und Abstandhalter
+- Knopf **„Stahllisten aus Plänen auslesen“** im Reiter *Pläne*: liest für alle Pläne mit PDF, die noch keine Stahlliste
+  haben, die Listen vom Plan aus und legt sie an – auch wenn im Projekt „Stahllisten stehen auf den Bewehrungsplänen“
+  nicht angekreuzt ist. Ohne dieses Häkchen liest der Plan-Upload selbst nichts aus; das Upload-Ergebnis weist darauf hin.
+- Auf dem Plan werden neben „Rundstahlliste“ und „Mattenliste“ auch die Tabellen **„Unterstützungskörbe“** und
+  **„Abstandhalter“** ausgelesen (Text und CAD-Strichschrift; U/ü/ö sind in der Strichschrift nicht angelernt und
+  werden beim Titel toleriert). Gewicht je Zeile = letzte Zahl, gegengeprüft gegen das Gesamtgewicht; fehlt in der
+  Kopfzeile eine kg-Spalte, wird nichts geraten, sondern „prüfen“ gesetzt.
+- Neue Sorte **Abstandhalter** (Kategorie `A`), auch in Stücklisten mit Abschnitt „ABSTANDHALTER“. In der Excel-Stahlübersicht
+  zählt sie mit den Unterstützungskörben zur Spalte ABSTA.
+- **Nummer der Stahlliste = Nummer des Bewehrungsplans:** beim Zuordnen (Upload, nachträgliche Zuordnung, Listen-Dialog)
+  übernimmt die Stahlliste die Plan-Nr.; die ursprüngliche Nummer der Datei bleibt intern (`srcNr`) für den Index-Abgleich
+  erhalten. Wird die Plan-Nr. geändert, ziehen die Listen mit. „Bestand prüfen“ gleicht vorhandene Listen an.
+
 ## Dübelleisten je Plan
 Im Reiter *Pläne* Spalte **Dübelleisten** → „+ eingeben“ (oder *Bearbeiten*): je Zeile Typ/Bezeichnung, Stück, Länge je Stück (m),
 Lage/Bemerkung und Status (offen / bestellt / geliefert). Bereits verwendete Typen werden vorgeschlagen.
