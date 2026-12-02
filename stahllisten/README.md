@@ -105,6 +105,16 @@ Bei manchen Projekten stehen „Rundstahlliste“ und „Mattenliste“ direkt a
 - **Unterstützungskörbe** aus der Mattenliste (Typen wie DT14 … DT18) gehen als Körbe in kg in die Liste und zusätzlich als
   **lfm je Typ** (Stück × Länge) in das Feld „Körbe lfm“ der Stahlliste.
 
+## Unterstützungskörbe je Typ (für Bestellabrufe)
+- Im Listen-Dialog heißt der Abschnitt **„Unterstützungskörbe“**: je Zeile **Typ, Stück, lfm, kg**. Beim Auslesen vom Plan
+  (Upload, „Stahllisten aus Plänen auslesen“, „Aus Plan-PDF auslesen“) werden die Körbe aus der Mattenliste (z. B. DT14 … DT18)
+  automatisch eingetragen: Stück, lfm = Stück × Länge, kg laut Liste.
+- **Bestand prüfen** trägt die Körbe bei vorhandenen Listen nach, wenn dort noch keine Körbe mit Stückzahl stehen.
+- **Übersicht**: Tabelle „Unterstützungskörbe“ je Typ – Stück, lfm, kg, bestellt/geliefert lfm, **offen** Stück/lfm, Pläne.
+- **Excel-Liste**: eigenes Blatt **„Unterstützungskörbe“** – je Stahlliste und Typ (Ebene, Plan-Nr., Bauteil, Stück, lfm, kg,
+  Status gelb bestellt / grün geliefert, Bestellung) mit Summenzeile und darunter **Summe je Typ** inkl. offener lfm.
+  Die Spalten „Typ [lfm]“ in den Ebenen-Blättern bleiben wie bisher.
+
 ## Dübelleisten je Plan
 Im Reiter *Pläne* Spalte **Dübelleisten** → „+ eingeben“ (oder *Bearbeiten*): je Zeile Typ/Bezeichnung, Stück, Länge je Stück (m),
 Lage/Bemerkung und Status (offen / bestellt / geliefert). Bereits verwendete Typen werden vorgeschlagen.
