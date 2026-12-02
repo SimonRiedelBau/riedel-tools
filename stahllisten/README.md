@@ -94,6 +94,17 @@ Bei manchen Projekten stehen „Rundstahlliste“ und „Mattenliste“ direkt a
   übernimmt die Stahlliste die Plan-Nr.; die ursprüngliche Nummer der Datei bleibt intern (`srcNr`) für den Index-Abgleich
   erhalten. Wird die Plan-Nr. geändert, ziehen die Listen mit. „Bestand prüfen“ gleicht vorhandene Listen an.
 
+## Albus-Pläne mit „Stabliste – Biegeformen“ (z. B. BP041–BP043 Ostermeier)
+- Titel **„Stabliste“** und **„Mattenstahlliste“** werden erkannt (Strichschrift und PDF-Text). Die Glyphe „b“ ist angelernt.
+- Spalten werden zuerst über die **Kopfzeile** zugeordnet (Pos., Stck, Ø, Einzel-/Gesamtlänge, Masse bzw. Stück, Mattenbez.,
+  Länge, Breite, Gewicht) – diese Listen haben keine kg/m- bzw. kg/m²-Spalte. Jede Stabstahl-Zeile wird über
+  Gesamtlänge × Nenngewicht = Masse gegengeprüft; Tabellen ohne Gesamtgewicht gelten nur dann als geprüft, wenn jede Zeile passt.
+- **Text-Tabellen** werden nach Lage ausgelesen: nur Text innerhalb der Tabellenbreite (Schriftfeld/Notizen daneben stören nicht),
+  Ende bei „Gesamtgewicht“/„Gesamtmasse“. Mehrere Listen auf einem Plan (z. B. Pos. 101 ff. und 201 ff.) werden addiert.
+- Stehen auf einem Plan Listen als Text **und** als Strichschrift (z. B. Stabliste als Text, Mattenliste gezeichnet), werden beide gezählt.
+- **Unterstützungskörbe** aus der Mattenliste (Typen wie DT14 … DT18) gehen als Körbe in kg in die Liste und zusätzlich als
+  **lfm je Typ** (Stück × Länge) in das Feld „Körbe lfm“ der Stahlliste.
+
 ## Dübelleisten je Plan
 Im Reiter *Pläne* Spalte **Dübelleisten** → „+ eingeben“ (oder *Bearbeiten*): je Zeile Typ/Bezeichnung, Stück, Länge je Stück (m),
 Lage/Bemerkung und Status (offen / bestellt / geliefert). Bereits verwendete Typen werden vorgeschlagen.

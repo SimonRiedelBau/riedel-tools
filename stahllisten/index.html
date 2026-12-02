@@ -834,7 +834,7 @@ async function pruefBestand(pid,prog){ const lines=[], fix=[];
     if(zuPruefen(l)&&!fix.some(x=>x[0]===l)) lines.push(['warn',`${esc(l.nr)}${l.idx?' Index '+esc(l.idx):''}: <b>Bitte prüfen:</b> ${esc(pruefGruende(l).join('; '))}`]); }
   // Stahllisten vom Plan, die neu ausgelesen andere Mengen ergeben (sauber gegengeprüft, noch nicht bestellt): auf Wunsch übernehmen
   if(fix.length&&confirm(`${fix.length} Stahlliste${fix.length>1?'n':''} vom Plan ergeben neu ausgelesen andere Mengen (gegen Gesamtgewicht geprüft, noch nicht bestellt):\n\n${fix.slice(0,15).map(([l,kg,r])=>`${l.nr}${l.idx?' / '+l.idx:''}: ${fmt(kg,1)} → ${fmt(sum(r.items,i=>i.kg),1)} kg`).join('\n')}${fix.length>15?'\n…':''}\n\nNeue Mengen übernehmen?`)){
-    fix.forEach(([l,kg,r])=>{ l.items=cleanItems(r.items); setPruef(l,'masse',null); setPruef(l,'kg',null);
+    fix.forEach(([l,kg,r])=>{ l.items=cleanItems(r.items); const lf=lfmRows(r); if(lf.length) l.lfm=lf; setPruef(l,'masse',null); setPruef(l,'kg',null);
       lines.push(['ok',`${esc(l.nr)}${l.idx?' Index '+esc(l.idx):''}: Plan neu ausgelesen, Mengen korrigiert ${fmt(kg,1)} → ${fmt(listKg(l),1)} kg (${esc(r.how)})`]); }); }
   else fix.forEach(([l])=>lines.push(['warn',`${esc(l.nr)}${l.idx?' Index '+esc(l.idx):''}: <b>Bitte prüfen:</b> ${esc(pruefGruende(l).join('; '))}`]));
   S.plans.filter(x=>x.projectId===pid&&zuPruefen(x)).forEach(pl=>lines.push(['warn',`Plan ${esc(pl.nr)}: <b>Bitte prüfen:</b> ${esc(pruefGruende(pl).join('; '))}`]));
@@ -867,11 +867,14 @@ async function listFromPlan(p,pl,file,lines){
   const others=S.lists.filter(l=>l.projectId===p.id&&!l.ersetzt&&l.planId===pl.id&&l.src!=='plan');
   const repl=await replaceOld(olds);
   const l={id:uid(),projectId:p.id,nr:pl.nr,idx:pl.idx||'',planId:pl.id,date:today(),title:pl.title||'',ersetzt:false,items:cleanItems(r.items),src:'plan'};
+  const lfm=lfmRows(r); if(lfm.length) l.lfm=lfm;
   S.lists.push(l);
   const warn=parseWarnings(r);
   if(others.length) warn.push(`Plan hat schon die Stahlliste ${others.map(o=>o.nr).join(', ')} – doppelt gezählt?`);
   if(warn.length) setPruef(l,'masse','Auslesen: '+warn.join('; '));
   lines.push([warn.length?'warn':'ok',`Stahlliste vom Plan ${esc(pl.nr)}${pl.idx?' Index '+esc(pl.idx):''}: ${fmt(listKg(l),1)} kg (${esc(r.how)})${repl}${warn.length?' · <b>Bitte prüfen:</b> '+esc(warn.join('; ')):(r.total?' · stimmt mit Gesamtgewicht überein':'')}`]); }
+// Unterstützungskörbe in lfm je Typ (aus der Mattenliste: Stück × Länge)
+const lfmRows=r=>Object.entries(r&&r.lfm||{}).filter(([,m])=>m>0).map(([typ,m])=>({typ,m:Math.round(m*100)/100})).sort((a,b)=>a.typ.localeCompare(b.typ,'de',{numeric:true}));
 // Ergebnis des letzten Uploads einmal oben im Reiter anzeigen
 let report=null;
 function setReport(tab,lines){ report=lines.length?{tab,lines}:null; }
@@ -1515,6 +1518,7 @@ const VGLYPH={"0":["20 100 10 97,10 97 4 90,4 90 0 80,0 80 0 20,0 20 4 10,4 10 1
 "u":["0 67 0 20,0 20 3 10,3 10 10 3,10 3 20 0,37 0 47 3,47 3 53 10,53 10 57 20,20 0 37 0,57 0 57 67"],
 "n":["0 67 0 0,0 47 3 57,3 57 10 63,10 63 20 67,37 67 47 63,47 63 53 57,53 57 57 47,57 47 57 0,20 67 37 67"],
 "d":["67 47 63 57,63 57 57 63,57 63 47 67,47 67 20 67,20 67 10 63,10 63 3 57,3 57 0 47,0 47 0 20,0 20 3 10,3 10 10 3,10 3 20 0,20 0 47 0,47 0 57 3,57 3 63 10,63 10 67 20,67 100 67 0"],
+"b":["0 47 4 57,4 57 10 63,10 63 20 67,20 67 47 67,47 67 57 63,57 63 64 57,64 57 67 47,67 47 67 20,67 20 64 10,64 10 57 3,57 3 47 0,47 0 20 0,20 0 10 3,10 3 4 10,4 10 0 20,0 100 0 0"],
 "s":["63 20 60 27,63 20 63 13,63 13 60 7,60 7 57 3,57 3 47 0,60 27 57 30,60 53 57 60,57 60 53 63,53 63 43 67,47 0 17 0,17 0 7 3,7 3 3 7,3 7 0 13,20 67 10 63,10 63 7 60,7 60 3 53,3 53 3 47,3 47 7 40,7 40 10 37,10 37 57 30,43 67 20 67"],
 "t":["12 100 12 20,12 20 15 10,15 10 22 3,22 3 32 0,32 0 38 0,0 67 33 67"],
 "a":["67 20 63 10,63 10 57 3,57 3 47 0,47 0 20 0,20 0 10 3,10 3 3 10,3 10 0 20,0 47 3 57,3 57 10 63,10 63 20 67,20 67 47 67,47 67 57 63,57 63 63 57,63 57 67 47,67 47 67 20,0 20 0 47,67 0 67 67"],
@@ -1617,36 +1621,43 @@ const vIsPos=s=>/^\d{1,3}[a-z]?$/i.test(String(s||''));
 // Spalten einer Tabelle über den Inhalt finden – Reihenfolge, leere Spalten und Zusatzspalten (z. B. Biegeform) sind egal:
 // Rundstahl: Ø und kg/m passen zusammen, Gesamtlänge × kg/m = Gewicht, Stück × Einzellänge = Gesamtlänge;
 // Matten: Stück × Länge × Breite × kg/m² = Gewicht. Was sich nicht finden lässt, wird wie bisher nach Position angenommen.
+// Spalten über die Kopfzeile (alle Zeilen vor der ersten Position) zuordnen, z. B. Albus „Stabliste – Biegeformen“:
+// Pos. | Stck | Ø [mm] | Einzel Länge [m] | Biegeform | Gesamt Länge [m] | Masse [kg] – ohne kg/m-Spalte.
+// Reihenfolge wichtig: kg/m bzw. kg/m² vor dem Gewicht, damit „[kg/m]“ nicht als Gewicht gilt.
+const V_HEAD={rund:[['stk',/^st.?ck|stck|anz/i],['d',/[øØ⌀]|durchm|\[mm\]/i],['el',/einzel/i],['gl',/gesamt/i],['kgm',/kg\s*\/\s*m|nenngew/i],['kg',/masse|gewicht|\[k/i]],
+  mat:[['stk',/^st.?ck|stck|anz/i],['typ',/matten|bez|typ/i],['L',/l.nge/i],['B',/breite/i],['q',/kg\s*\/\s*m|m²|m2/i],['kg',/gewicht|masse|\[k/i]]};
+function vHeadCols(rows,mat){ const first=rows.findIndex(r=>vIsPos(r[0])); if(first<1) return {};
+  const n=Math.max(0,...rows.map(r=>r.length)), head=Array.from({length:n},(_,i)=>rows.slice(0,first).map(r=>String(r[i]||'')).join(' ').trim());
+  const m={}, used=new Set([0]);
+  for(const [k,re] of V_HEAD[mat?'mat':'rund']){ const i=head.findIndex((h,i)=>!used.has(i)&&re.test(h)); if(i>0){ m[k]=i; used.add(i); } }
+  return (mat?m.kg!=null&&m.stk!=null:m.kg!=null&&m.d!=null)?m:{}; }
 function vTabCols(rows,mat){
   const data=rows.filter(r=>vIsPos(r[0])), n=Math.max(0,...data.map(r=>r.length)), V=data.map(r=>Array.from({length:n},(_,i)=>vNum(r[i])));
-  const need=Math.max(1,Math.ceil(data.length*.4)), used=new Set([0]);
+  const need=Math.max(1,Math.ceil(data.length*.4)), hm=vHeadCols(rows,mat), used=new Set([0,...Object.values(hm)]), byHead=Object.keys(hm).length>0;
   const best=(k,ok)=>{ let b=null,bs=0; const rec=pre=>{ if(pre.length===k){ let s=0; for(const v of V) if(ok(v,pre)) s++; if(s>bs){ bs=s; b=pre.slice(); } return; }
       for(let i=1;i<n;i++) if(!used.has(i)&&!pre.includes(i)) rec([...pre,i]); };
     rec([]); if(bs>=need){ b.forEach(i=>used.add(i)); return b; } return null; };
   const intPos=x=>x>0&&Number.isInteger(x);
-  if(!mat){ const def={stk:1,d:2,el:3,gl:4,kgm:5,kg:6};
-    let a=best(2,(v,[d,k])=>KGM[v[d]]&&Math.abs(v[k]-KGM[v[d]])<.01), m={};
-    if(a){ m.d=a[0]; m.kgm=a[1]; } else { const d=best(1,(v,[i])=>!!KGM[v[i]]); if(d) m.d=d[0]; }
+  if(!mat){ const def={stk:1,d:2,el:3,gl:4,kgm:5,kg:6}, m={...hm};
+    if(m.d==null){ const a=m.kgm==null&&best(2,(v,[d,k])=>KGM[v[d]]&&Math.abs(v[k]-KGM[v[d]])<.01);
+      if(a){ m.d=a[0]; m.kgm=a[1]; } else { const d=best(1,(v,[i])=>!!KGM[v[i]]); if(d) m.d=d[0]; } }
     if(m.d==null) m.d=def.d;
     const D=v=>KGM[v[m.d]]||NaN;
-    const g=best(2,(v,[gl,kg])=>v[gl]>0&&vNear(v[gl]*D(v),v[kg]));
-    if(g){ m.gl=g[0]; m.kg=g[1]; }
-    const s=m.gl!=null&&best(2,(v,[st,el])=>intPos(v[st])&&vNear(v[st]*v[el],v[m.gl]));
-    if(s){ m.stk=s[0]; m.el=s[1]; }
-    const found=Object.values(m);
-    for(const k in def) if(m[k]==null&&!found.includes(def[k])&&!(k==='kgm'&&m.kg!=null)) m[k]=def[k]; // kg/m fehlt in manchen Listen
+    if(m.gl==null&&m.kg==null){ const g=best(2,(v,[gl,kg])=>v[gl]>0&&vNear(v[gl]*D(v),v[kg])); if(g){ m.gl=g[0]; m.kg=g[1]; } }
+    if(m.gl!=null&&m.stk==null&&m.el==null){ const s=best(2,(v,[st,el])=>intPos(v[st])&&vNear(v[st]*v[el],v[m.gl])); if(s){ m.stk=s[0]; m.el=s[1]; } }
+    if(!byHead){ const found=Object.values(m);
+      for(const k in def) if(m[k]==null&&!found.includes(def[k])&&!(k==='kgm'&&m.kg!=null)) m[k]=def[k]; } // kg/m fehlt in manchen Listen
     return m; }
-  const def={stk:1,typ:2,L:3,B:4,q:5,kg:6}, m={};
-  const a=best(5,(v,[st,L,B,q,kg])=>intPos(v[st])&&v[L]>0&&v[B]>0&&v[q]>0&&vNear(v[st]*v[L]*v[B]*v[q],v[kg],.006));
+  const def={stk:1,typ:2,L:3,B:4,q:5,kg:6}, m={...hm};
+  const a=!byHead&&best(5,(v,[st,L,B,q,kg])=>intPos(v[st])&&v[L]>0&&v[B]>0&&v[q]>0&&vNear(v[st]*v[L]*v[B]*v[q],v[kg],.006));
   if(a) [m.stk,m.L,m.B,m.q,m.kg]=a;
   let tb=-1,ts=0; for(let i=1;i<n;i++){ if(used.has(i)) continue; const s=data.filter(r=>/\d/.test(r[i]||'')&&isNaN(vNum(r[i]))).length; if(s>ts){ ts=s; tb=i; } }
-  if(tb>0&&ts>=need) m.typ=tb;
-  const found=Object.values(m);
-  for(const k in def) if(m[k]==null&&!found.includes(def[k])) m[k]=def[k];
+  if(m.typ==null&&tb>0&&ts>=need) m.typ=tb;
+  if(!byHead){ const found=Object.values(m); for(const k in def) if(m[k]==null&&!found.includes(def[k])) m[k]=def[k]; }
   return m; }
 // Eine ausgelesene Tabelle auswerten: rows = Zellen je Zeile (Text), tot = „Gesamtgewicht“ (oder null)
-function vEvalTable(name,mat,rows,tot,acc,checks,notes){
-  const C=vTabCols(rows,mat); let tabKg=0, n=0;
+function vEvalTable(name,mat,rows,tot,acc,checks,notes,lfm={}){
+  const C=vTabCols(rows,mat); let tabKg=0, n=0, unv=0;
   for(const tk of rows){ const line=tk.filter(Boolean).join('  ');
     if(!vIsPos(tk[0])){ continue; }
     const pos=tk[0], bad=m=>checks.push(name+' Pos. '+pos+': '+m), q=Object.values(C).some(i=>/\?/.test(tk[i]||'')); // nur genutzte Spalten
@@ -1659,6 +1670,7 @@ function vEvalTable(name,mat,rows,tot,acc,checks,notes){
       if(!isNaN(G)&&!isNaN(K)&&!vNear(G*KGM[d],K)) bad('Gesamtlänge × Nenngewicht ≠ Gewicht ('+tk[C.gl]+' m, '+tk[C.kg]+' kg)');
       if(/^\d+$/.test(stk||'')&&!isNaN(E)&&!isNaN(G)&&!vNear(+stk*E,G)) bad('Stück × Einzellänge ≠ Gesamtlänge');
       if(q) bad('Zeichen nicht sicher erkannt: '+line);
+      if(!(!isNaN(G)&&!isNaN(K)&&vNear(G*KGM[d],K))) unv++; // Zeile nicht über Länge × Nenngewicht bestätigt
       acc['d'+d]=(acc['d'+d]||0)+w; tabKg+=w; n++; }
     else { const stk=vNum(tk[C.stk]), typ=String(tk[C.typ]||''), q2=vNum(tk[C.q]), K=vNum(tk[C.kg]), A=vNum(tk[C.L])*vNum(tk[C.B])*q2*stk;
       const mk=vMatType(typ,q2), cat=/^[QRNK]\d{3}/.test(mk)?'M:'+mk:'K'; // sonst z. B. DT17 = Unterstützungskorb
@@ -1666,16 +1678,19 @@ function vEvalTable(name,mat,rows,tot,acc,checks,notes){
       if(isNaN(w)){ bad('Gewicht nicht lesbar: '+line); continue; }
       if(cat!=='K'&&!isNaN(A)&&!vNear(A,w,.006)) bad('Stück × Länge × Breite × kg/m² ≠ Gewicht ('+tk[C.kg]+' kg)');
       if(cat==='K'&&typ&&!notes.includes(typ)) notes.push(typ);
+      // Unterstützungskörbe: laufende Meter = Stück × Länge
+      if(cat==='K'&&typ&&stk>0&&vNum(tk[C.L])>0) lfm[typ]=(lfm[typ]||0)+stk*vNum(tk[C.L]);
       if(q) bad('Zeichen nicht sicher erkannt: '+line);
+      if(isNaN(A)||cat==='K') unv++;
       acc[cat]=(acc[cat]||0)+w; tabKg+=w; n++; } }
   if(tot!=null&&!isNaN(tot)){ if(!vNear(tabKg,tot,.005)) checks.push(name+': Positionen ergeben '+fmt(tabKg,2)+' kg, Gesamtgewicht laut Liste '+fmt(tot,2)+' kg'); }
-  else if(tot!==null||n) checks.push(name+': Gesamtgewicht '+(tot===null?'nicht gefunden':'nicht lesbar'));
-  return {n,kg:tabKg}; }
+  else if(tot!==null||unv) checks.push(name+': Gesamtgewicht '+(tot===null?'nicht gefunden':'nicht lesbar')+(unv&&tot===null?' – '+unv+' Zeile'+(unv>1?'n':'')+' nicht gegengeprüft':''));
+  return {n,kg:tabKg,ok:tot==null&&!unv}; }
 // Art einer Tabelle auf dem Plan am Titel erkennen. In der CAD-Strichschrift sind U, ü, ö nicht angelernt
 // und werden als „?“ gelesen – deshalb dürfen diese Stellen beliebig sein.
 function vKind(t){ t=String(t||'').replace(/\s+/g,'');
-  if(/^matten-?liste$/i.test(t)) return 'mat';
-  if(/^.{0,6}stahl-?liste$/i.test(t)) return 'rund';
+  if(/^matten(stahl)?-?liste$/i.test(t)) return 'mat';
+  if(/^(rundstahl|stabstahl|stahl|sta[b?]|.{0,6}stahl)-?liste$/i.test(t)) return 'rund';
   if(/^.?nterst.{1,2}tzungsk.{1,2}rbe$/i.test(t)) return 'K';
   if(/^.?bstands?halter$/i.test(t)) return 'A';
   return null; }
@@ -1702,15 +1717,16 @@ function vEvalZub(name,cat,rows,tot,acc,checks){ let tabKg=0, n=0, head=false; c
 // Zellen werden über die senkrechten Tabellenlinien getrennt (Zahlen benachbarter Spalten verschmelzen sonst
 // bzw. Zahlen mit Lücke zerfallen); die Tabelle endet am „Gesamtgewicht“, an der nächsten Tabelle oder an einer großen Lücke.
 async function parseVecTables(pdf){
-  const acc={}, checks=[], parts=[], notes=[], raw=[]; let total=0, nTab=0;
+  const acc={}, checks=[], parts=[], notes=[], raw=[], lfm={}; let total=0, nTab=0;
   for(let pn=1;pn<=Math.min(pdf.numPages,5);pn++){
     const segs=await vSegments(await pdf.getPage(pn)), W=vWords(segs);
-    const titles=W.filter(w=>w.chars.length>=10&&w.chars.length<=22&&vKind(vRead(w)));
+    const titles=W.filter(w=>w.chars.length>=8&&w.chars.length<=22&&vKind(vRead(w)));
     const hor=segs.filter(s=>Math.abs(s.a[1]-s.b[1])<.2&&Math.abs(s.a[0]-s.b[0])>3).map(s=>({...s,x0:Math.min(s.a[0],s.b[0]),x1:Math.max(s.a[0],s.b[0])}));
     const ver=segs.filter(s=>Math.abs(s.a[0]-s.b[0])<.2&&Math.abs(s.a[1]-s.b[1])>1).map(s=>({x:(s.a[0]+s.b[0])/2,y0:Math.min(s.a[1],s.b[1]),y1:Math.max(s.a[1],s.b[1])}));
     for(const t of titles){ const kind=vKind(t.text), mat=kind==='mat', cx=(t.x0+t.x1)/2, H=t.y1-t.y0;
       // Tabellenbreite: erste durchgehende Linie unter dem Titel
-      const ln=hor.filter(s=>s.a[1]<t.y0&&s.a[1]>t.y0-2*H&&s.x0<cx&&s.x1>cx).sort((a,b)=>b.a[1]-a.a[1])[0];
+      // (die Linie kann je Spalte aus Teilstücken bestehen – dann ein Stück unter dem Titel nehmen und unten verlängern)
+      const ln=hor.filter(s=>s.a[1]<t.y0&&s.a[1]>t.y0-3*H&&s.x0<t.x1&&s.x1>t.x0).sort((a,b)=>b.a[1]-a.a[1]||(b.x1-b.x0)-(a.x1-a.x0))[0];
       let x0=t.x0-20*H, x1=t.x1+20*H;
       if(ln){ const iv=hor.filter(s=>Math.abs(s.a[1]-ln.a[1])<.3); x0=ln.x0; x1=ln.x1; // Teilstücke auf gleicher Höhe anhängen
         for(let more=true;more;){ more=false; for(const s of iv){ if(s.x0<x0&&s.x1>=x0-2){ x0=s.x0; more=true; } if(s.x1>x1&&s.x0<=x1+2){ x1=s.x1; more=true; } } } }
@@ -1731,55 +1747,87 @@ async function parseVecTables(pdf){
         for(const w of r.ws){ vRead(w); w.chars.forEach((c,i)=>{ const m=(c.x0+c.x1)/2; let k=0; while(k<cuts.length&&m>cuts[k]) k++; cells[k]+=w.text[i]||''; }); }
         return cells.map(s=>s.replace(/^[.:]+|[.:]+$/g,'')); };
       const name=KIND_NAME[kind], tab=[]; let tot=undefined, prevY=null;
-      const rowH=(()=>{ const hs=rows.map(r=>r.y1-r.y0).filter(h=>h>.1).sort((a,b)=>a-b); return hs[Math.floor(hs.length/2)]||H; })();
+      const rowH=(()=>{ const hs=rows.map(r=>r.y1-r.y0).filter(h=>h>.1).sort((a,b)=>a-b); return Math.max(hs[Math.floor(hs.length/2)]||H,.5*H); })(); // kleine Maßzahlen der Biegeformen nicht als Zeilenhöhe
       raw.push(name+' (Seite '+pn+')'+(cuts.length>=4?' · '+(cuts.length+1)+' Spalten':''));
       for(const r of rows){
         if(prevY!=null&&prevY-r.y1>12*rowH&&tab.length) break; // große Lücke: Tabelle zu Ende
         const tk=cellsOf(r), line=tk.filter(Boolean).join('  ');
         raw.push(line); prevY=r.y1;
-        if(/^gesamtgewicht/i.test(tk.join(''))){ const vs=tk.slice(1).map(vNum).filter(v=>!isNaN(v)); tot=vs.length?vs[vs.length-1]:NaN; break; }
+        if(/^gesamt-?(gewicht|masse)/i.test(tk.join(''))){ const vs=(tk.join(' ').match(/\d[\d.,]*\d/g)||[]).map(vNum).filter(v=>!isNaN(v)); tot=vs.length?vs[vs.length-1]:NaN; break; }
         tab.push(tk); }
       if(tot===undefined) tot=null;
       if(cuts.length>=4){ // Spalten, die in keiner Zeile etwas enthalten, entfernen (Zeilen bleiben spaltengleich)
         const keep=tab.reduce((k,r)=>{ r.forEach((s,i)=>{ if(s) k.add(i); }); return k; },new Set([0]));
         for(let i=0;i<tab.length;i++) tab[i]=tab[i].filter((_,j)=>keep.has(j)); }
-      const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes);
-      if(tot) total+=tot;
+      const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes,lfm);
+      if(tot) total+=tot; else if(e.ok) total+=e.kg; // ohne Gesamtgewicht, aber jede Zeile gegengeprüft
       nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'+(e.typs&&e.typs.length?' ('+e.typs.join(', ')+')':'')); } }
   if(!nTab) return null;
   if(notes.length) parts.push(notes.join(', ')+' als Unterstützungskörbe');
-  return {acc,how:parts.join(' · '),checks,total:total||null,raw:raw.join('\n')}; }
+  return {acc,how:parts.join(' · '),checks,total:total||null,raw:raw.join('\n'),lfm}; }
 // Dieselben Tabellen als echter PDF-Text (Pläne, deren Listen nicht als Strichschrift gezeichnet sind)
-function parseTextTables(lines){
-  const acc={}, checks=[], parts=[], notes=[]; let total=0, nTab=0;
-  const kindOf=l=>{ const c=l.replace(/\s+/g,''), t=l.trim();
-    if(/^matten-?liste/i.test(c)||/^matten\s*-?\s*liste\b/i.test(t)) return 'mat';
-    if(/^(rund|stab)?stahl-?liste/i.test(c)||/^(rundstahl|stabstahl)\s*-?\s*liste\b/i.test(t)) return 'rund';
-    if(/^unterst(ü|ue)tzungsk(ö|oe)rbe/i.test(c)) return 'K';
-    if(/^abstands?halter/i.test(c)&&!/\d/.test(c)) return 'A';
-    return null; }, isTitle=l=>!!kindOf(l);
-  for(let i=0;i<lines.length;i++){ if(!isTitle(lines[i])) continue;
-    const kind=kindOf(lines[i]), mat=kind==='mat', name=KIND_NAME[kind], tab=[]; let tot=null;
-    for(let j=i+1;j<Math.min(lines.length,i+150);j++){ const l=lines[j].trim(); if(isTitle(l)) break;
-      if(/^gesamt\s*-?\s*gewicht/i.test(l)){ const vs=(l.match(/\d[\d.,]*/g)||[]).map(vNum).filter(v=>!isNaN(v)); tot=vs.length?vs[vs.length-1]:NaN; break; }
-      tab.push(l.replace(/[Øø⌀]\s*/g,'').split(/\s+/).filter(x=>x&&!/^(kg|m|stk\.?)$/i.test(x))); }
-    const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes);
-    if(!e.n) continue;
-    if(tot) total+=tot; nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'+(e.typs&&e.typs.length?' ('+e.typs.join(', ')+')':'')); }
+// Text der Seiten mit Lage (Pläne, deren Listen echter PDF-Text sind, z. B. Albus „Stabliste – Biegeformen“)
+async function pdfItems(pdf){ const pages=[];
+  for(let p=1;p<=Math.min(pdf.numPages,5);p++){ const tc=await (await pdf.getPage(p)).getTextContent();
+    pages.push(tc.items.filter(it=>it.str.trim()).map(it=>({s:it.str.trim(),x:it.transform[4],y:it.transform[5],w:it.width||0,h:Math.abs(it.transform[3])||it.height||5}))); }
+  return pages; }
+function textKind(s){ const c=String(s||'').replace(/\s+/g,'');
+  if(/^matten(stahl)?-?liste/i.test(c)) return 'mat';
+  if(/^(rundstahl|stabstahl|stahl|stab)-?liste/i.test(c)) return 'rund';
+  if(/^unterst(ü|ue)tzungsk(ö|oe)rbe/i.test(c)) return 'K';
+  if(/^abstands?halter/i.test(c)&&!/\d/.test(c)) return 'A';
+  return null; }
+// Tabellen im PDF-Text: Spalten aus der Kopfzeile („Pos.“ …), nur Text innerhalb der Tabellenbreite (Schriftfeld und
+// Notizen daneben stehen sonst in derselben Zeile), Ende bei „Gesamtgewicht“/„Gesamtmasse“, nächster Tabelle oder großer Lücke.
+function parseTextTables(pages){
+  const acc={}, checks=[], parts=[], notes=[], raw=[], lfm={}; let total=0, nTab=0;
+  pages.forEach((items,pi)=>{
+    const rows=[]; [...items].sort((a,b)=>b.y-a.y).forEach(it=>{ let r=rows.find(r=>Math.abs(r.y-it.y)<Math.max(1.5,it.h*.4)); if(!r) rows.push(r={y:it.y,its:[]}); r.its.push(it); });
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>r.its.sort((a,b)=>a.x-b.x));
+    const titles=items.filter(it=>textKind(it.s));
+    for(const t of titles){ const kind=textKind(t.s), mat=kind==='mat', name=KIND_NAME[kind];
+      // Kopfzeile: erste Zeile unter dem Titel mit „Pos.“ in der Nähe
+      const hi=rows.findIndex(r=>r.y<t.y-.5&&r.y>t.y-20*t.h&&r.its.some(it=>/^pos\.?$/i.test(it.s)&&Math.abs(it.x-t.x)<40*t.h));
+      if(hi<0) continue;
+      const pos=rows[hi].its.find(it=>/^pos\.?$/i.test(it.s)), hdr=rows[hi].its.filter(it=>it.x>=pos.x-1&&it.x<pos.x+60*t.h);
+      // Kopf endet an einer großen Lücke zwischen den Spaltentiteln
+      const cols=[hdr[0]]; for(let k=1;k<hdr.length;k++){ if(hdr[k].x-(hdr[k-1].x+hdr[k-1].w)>15*t.h) break; cols.push(hdr[k]); }
+      const x0=pos.x-3*t.h, x1=cols[cols.length-1].x+cols[cols.length-1].w+2.5*t.h, cen=cols.map(c=>c.x+c.w/2);
+      const colOf=it=>{ const m=it.x+it.w/2; let k=0; while(k<cen.length-1&&m>(cen[k]+cen[k+1])/2) k++; return k; };
+      const tab=[]; let tot=null, prevY=null, rowH=t.h*2;
+      raw.push(name+' (Text, Seite '+(pi+1)+')');
+      for(let ri=hi;ri<rows.length;ri++){ const r=rows[ri], its=r.its.filter(it=>it.x>=x0&&it.x+it.w<=x1+2);
+        if(!its.length) continue;
+        if(ri>hi&&its.some(it=>textKind(it.s))) break; // nächste Tabelle
+        if(prevY!=null&&tab.length>2&&prevY-r.y>12*rowH) break;
+        const txt=its.map(it=>it.s).join(' ');
+        if(/gesamt\s*-?\s*(gewicht|masse)\s*:?\s*\d/i.test(txt)){ /* Zahl dahinter – nicht die Kopfzeile „Gesamt | Masse“ */ const vs=(txt.match(/\d[\d.,]*/g)||[]).map(vNum).filter(v=>!isNaN(v)); tot=vs.length?vs[vs.length-1]:NaN; raw.push(txt); break; }
+        const cells=Array(cols.length).fill(''); its.forEach(it=>{ const k=colOf(it); cells[k]=(cells[k]?cells[k]+' ':'')+it.s; });
+        if(prevY!=null&&vIsPos(cells[0])) rowH=Math.min(rowH,Math.max(prevY-r.y,t.h));
+        tab.push(cells.map(c=>c.replace(/^[Øø⌀]\s*/,''))); raw.push(cells.join(' | ')); prevY=r.y; }
+      const e=kind==='K'||kind==='A'?vEvalZub(name,kind,tab,tot,acc,checks):vEvalTable(name,mat,tab,tot,acc,checks,notes,lfm);
+      if(!e.n) continue;
+      if(tot) total+=tot; else if(e.ok) total+=e.kg; nTab++; parts.push(name+' '+e.n+' Pos. '+fmt(e.kg,1)+' kg'+(e.typs&&e.typs.length?' ('+e.typs.join(', ')+')':'')); } });
   if(!nTab) return null;
   if(notes.length) parts.push(notes.join(', ')+' als Unterstützungskörbe');
-  return {items:Object.entries(acc).sort((a,b)=>catSort(a[0],b[0])).map(([cat,kg])=>({cat,kg:Math.round(kg*10)/10})),total:total||null,how:parts.join(' · '),checks,raw:lines.join('\n'),nr:'',planRef:''}; }
+  return {acc,how:parts.join(' · '),checks,total:total||null,raw:raw.join('\n'),lfm}; }
 async function parseVecPdf(file){ const v=await parseVecTables(await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise); if(!v) return null;
-  return {items:Object.entries(v.acc).sort((a,b)=>catSort(a[0],b[0])).map(([cat,kg])=>({cat,kg:Math.round(kg*10)/10})),total:v.total,how:v.how,checks:v.checks,raw:v.raw,nr:'',planRef:''}; }
+  return {items:Object.entries(v.acc).sort((a,b)=>catSort(a[0],b[0])).map(([cat,kg])=>({cat,kg:Math.round(kg*10)/10})),total:v.total,how:v.how,checks:v.checks,raw:v.raw,nr:'',planRef:'',lfm:v.lfm}; }
 // Stahlliste auf dem Bewehrungsplan: nur die Tabellen „Rundstahlliste“/„Mattenliste“ zählen (Strichschrift oder Text).
 // Die allgemeine Textsuche greift auf Plänen sonst Positionsbeschriftungen und Notizen ab (z. B. „12 Ø10 – 150“, „Q188A … kg“)
 // und liefert falsche Mengen – sie läuft nur noch, wenn gar keine Liste gefunden wird, und dann immer mit „prüfen“.
 async function parsePlanPdf(file){
-  const v=await parseVecPdf(file); if(v&&v.items.length) return v;
-  const lines=await pdfLines(file), tt=parseTextTables(lines); if(tt) return tt;
-  if(v) return v; // Tabelle gefunden, aber nicht lesbar – Gründe stehen in checks
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  // Auf einem Plan können Listen als Strichschrift und als Text stehen (z. B. Stabliste als Text, Mattenliste gezeichnet)
+  const rs=[await parseVecTables(pdf),parseTextTables(await pdfItems(pdf))].filter(Boolean);
+  if(rs.length){ const acc={}, lfm={}; rs.forEach(r=>{ for(const [k,v] of Object.entries(r.acc)) acc[k]=(acc[k]||0)+v; for(const [k,v] of Object.entries(r.lfm||{})) lfm[k]=(lfm[k]||0)+v; });
+    const items=Object.entries(acc).sort((a,b)=>catSort(a[0],b[0])).map(([cat,kg])=>({cat,kg:Math.round(kg*10)/10}));
+    const tots=rs.map(r=>r.total).filter(Boolean);
+    const r={items,total:tots.length?sum(tots,v=>v):null,how:rs.map(r=>r.how).filter(Boolean).join(' · '),checks:rs.flatMap(r=>r.checks||[]),raw:rs.map(r=>r.raw).join('\n'),nr:'',planRef:'',lfm};
+    if(items.length) return r;
+    if(r.checks.length) return r; } // Tabelle gefunden, aber nicht lesbar – Gründe stehen in checks
   const r=await parsePdf(file,{noVec:true});
-  if(r.items.length) r.checks=[...(r.checks||[]),'keine Rundstahl- oder Mattenliste auf dem Plan gefunden – Mengen aus dem Plantext geschätzt, bitte mit dem Plan vergleichen'];
+  if(r.items.length) r.checks=[...(r.checks||[]),'keine Stab-, Rundstahl- oder Mattenliste auf dem Plan gefunden – Mengen aus dem Plantext geschätzt, bitte mit dem Plan vergleichen'];
   return r; }
 
 // ---------- Export / Sicherung ----------
