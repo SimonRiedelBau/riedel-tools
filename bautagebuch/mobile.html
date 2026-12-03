@@ -17,6 +17,7 @@
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <style>
+@media print{body *{visibility:hidden!important}#druck-bericht,#druck-bericht *{visibility:visible!important}#druck-bericht{position:absolute;left:0;top:0;width:100%;max-width:none!important;box-shadow:none!important;margin:0!important}}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:var(--rb-sans);background:var(--rb-bg);color:var(--rb-ink);overscroll-behavior:none}
 input,select,textarea,button{font-family:inherit}
@@ -41,6 +42,9 @@ if("serviceWorker" in navigator){const b=atob("Y29uc3QgQ0FDSEU9Im1vYi12MTAiO3Nlb
 
 
 const {useState,useEffect,useRef,useCallback}=React;
+// Stabile Hülle für die Tab-Funktionen in App: Der Komponententyp bleibt über alle Renders gleich,
+// dadurch werden Tabs nicht bei jedem Tastendruck neu aufgebaut (Fokusverlust, Formular-Abschnitt springt zurück).
+function TabSlot(props){return props.render();}
 
 // ── Config (same as desktop) ─────────────────────────────────────
 const SB_URL='https://dlypbcdoxlfyyavmrhlr.supabase.co';
@@ -140,14 +144,23 @@ function parseLokal(text, form){
   if(Object.keys(gUpdates).length>0)updates.geraete=gUpdates;
   if(t.includes('regen'))updates.niederschlag='Regenschauer';
   if(t.includes('schnee'))updates.niederschlag='Schneefall';
-  if(t.includes('windstill')||t.includes('still'))updates.luftbewegung='still';
-  if(t.includes('wind'))updates.luftbewegung='mäßiger Wind';
+  var temps=text.match(/-?\d+\s*(grad|°[cC]?)/gi);
+  var tempWert=function(s){return s.replace(/grad|°[cC]?/i,'').trim()+'°C';};
+  if(temps&&temps.length>=1)updates.temp7=tempWert(temps[0]);
+  if(temps&&temps.length>=2)updates.tempMax=tempWert(temps[1]);
   if(t.includes('sturm'))updates.luftbewegung='starker Wind';
-  if(!antwort||(Object.keys(updates).length===0)){
+  else if(t.includes('windstill')||/\bstill\b/.test(t))updates.luftbewegung='still';
+  else if(t.includes('wind'))updates.luftbewegung='mäßiger Wind';
+  var rest=t.replace(/-?\d+\s*(grad|°c?)/g,' ').replace(/\d+\s*[a-zäöüß]+/g,' ')
+    .replace(/\b(und|haben|hat|sind|ist|waren|war|heute|es|die|der|das|da|mit|bei|grad|bewölkt|sonnig|regen|wind|windstill|still|schnee|sturm|leute|mann)\b/g,' ')
+    .replace(/[^a-zäöüß]+/g,' ').trim();
+  var istArbeit=rest.split(/\s+/).filter(function(w){return w.length>=4;}).length>=1;
+  if(istArbeit||Object.keys(updates).length===0){
     var neu=(form.ausgefuehrteArbeiten?form.ausgefuehrteArbeiten+'\n':'')+text;
     updates.ausgefuehrteArbeiten=neu;
-    if(!antwort)antwort='Notiert in Ausgeführte Arbeiten!';
+    antwort=antwort?antwort+' Arbeiten notiert.':'Notiert in Ausgeführte Arbeiten!';
   }
+  if(!antwort&&(updates.temp7||updates.luftbewegung||updates.niederschlag))antwort='Wetter aktualisiert!';
   return {antwort:antwort||'Verstanden!',updates:updates};
 }
 
@@ -177,7 +190,7 @@ function LoginScreen({onLogin}){
       if(res.error||res.message){setErr(res.error_description||res.message||'Fehler');}
       else if(res.access_token){localStorage.setItem('sb_token',res.access_token);localStorage.setItem('sb_user',JSON.stringify(res.user));onLogin(res.access_token,res.user);}
       else setErr('Bitte E-Mail bestätigen');
-    }catch(e){setErr('Verbindungsfehler');}
+    }catch(e){setErr('Supabase nicht erreichbar. Ist das Projekt pausiert? Auf supabase.com einloggen und "Restore project" klicken, dann erneut versuchen.');}
     setLoading(false);
   }
 
@@ -226,6 +239,8 @@ function App(){
   const [recorder,setRecorder]=useState(null);
   const [fehlend,setFehlend]=useState([]);
   const [berichtEditId,setBerichtEditId]=useState(null);
+  const [archivVersion,setArchivVersion]=useState(0);
+  const editProjektRef=useRef(null);
   const chatEnd=useRef(null);
   const histRef=useRef([]);
 
@@ -262,27 +277,20 @@ function App(){
       } else {
         isoDate=new Date().toISOString().split('T')[0];
       }
-      var heute=new Date().toISOString().split('T')[0];
+      var heute=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'});
       var istVergangenheit=isoDate<heute;
       var istZukunft=isoDate>heute;
-      var url;
-      if(istVergangenheit){
-        url='https://archive-api.open-meteo.com/v1/archive?latitude='+aktivProjekt.lat
-          +'&longitude='+aktivProjekt.lon
-          +'&start_date='+isoDate+'&end_date='+isoDate
-          +'&hourly=temperature_2m,weathercode,windspeed_10m'
-          +'&daily=temperature_2m_max,temperature_2m_min'
-          +'&timezone=Europe/Berlin';
-      } else {
-        var daysAhead=istZukunft?Math.min(16,Math.ceil((new Date(isoDate)-new Date(heute))/86400000)+1):1;
-        url='https://api.open-meteo.com/v1/forecast?latitude='+aktivProjekt.lat
-          +'&longitude='+aktivProjekt.lon
-          +'&hourly=temperature_2m,weathercode,windspeed_10m'
-          +'&daily=temperature_2m_max,temperature_2m_min'
-          +'&timezone=Europe/Berlin&forecast_days='+daysAhead;
-      }
+      var tageDiff=Math.round((new Date(isoDate)-new Date(heute))/86400000);
+      // Forecast-API: ca. 3 Monate zurück bis 16 Tage voraus; Archiv erst mit ~5 Tagen Verzug
+      var basis=(tageDiff>=-90&&tageDiff<=15)?'https://api.open-meteo.com/v1/forecast':'https://archive-api.open-meteo.com/v1/archive';
+      var url=basis+'?latitude='+aktivProjekt.lat+'&longitude='+aktivProjekt.lon
+        +'&start_date='+isoDate+'&end_date='+isoDate
+        +'&hourly=temperature_2m,weathercode,windspeed_10m'
+        +'&daily=temperature_2m_max,temperature_2m_min'
+        +'&timezone=Europe/Berlin';
       var r=await fetch(url);
       var d=await r.json();
+      if(!r.ok||d.error||!d.hourly)throw new Error(d.reason||'Wetterdienst antwortet nicht ('+r.status+')');
       // Stunden-Index für das gesuchte Datum
       var times=d.hourly.time||[];
       var h7=-1,h12=-1,h16=-1;
@@ -301,12 +309,13 @@ function App(){
       var ws12=(d.hourly.windspeed_10m&&d.hourly.windspeed_10m[h12])||0;
       var ws16=(d.hourly.windspeed_10m&&d.hourly.windspeed_10m[h16])||0;
       var avg=(ws7+ws12+ws16)/3;
+      var fmtT=function(v){return v==null||isNaN(v)?'':Math.round(v)+'°C';};
+      var hT=d.hourly.temperature_2m||[];
+      if(hT[h7]==null&&hT[h12]==null&&hT[h16]==null)throw new Error('Für '+datumRaw+' liegen noch keine Wetterdaten vor');
       var w={
-        temp7:Math.round((d.hourly.temperature_2m&&d.hourly.temperature_2m[h7])||0)+'°C',
-        temp12:Math.round((d.hourly.temperature_2m&&d.hourly.temperature_2m[h12])||0)+'°C',
-        temp16:Math.round((d.hourly.temperature_2m&&d.hourly.temperature_2m[h16])||0)+'°C',
-        tempMax:Math.round((d.daily&&d.daily.temperature_2m_max&&d.daily.temperature_2m_max[dayIdx])||0)+'°C',
-        tempMin:Math.round((d.daily&&d.daily.temperature_2m_min&&d.daily.temperature_2m_min[dayIdx])||0)+'°C',
+        temp7:fmtT(hT[h7]),temp12:fmtT(hT[h12]),temp16:fmtT(hT[h16]),
+        tempMax:fmtT(d.daily&&d.daily.temperature_2m_max&&d.daily.temperature_2m_max[dayIdx]),
+        tempMin:fmtT(d.daily&&d.daily.temperature_2m_min&&d.daily.temperature_2m_min[dayIdx]),
         niederschlag:getN(code),
         luftbewegung:getW(avg),
         wBeschreibung:WMO[code]||'Unbekannt'
@@ -345,6 +354,8 @@ function App(){
           if(u.geraete)n.geraete={...f.geraete,...u.geraete};
           if(u.niederschlag)n.niederschlag=u.niederschlag;
           if(u.luftbewegung)n.luftbewegung=u.luftbewegung;
+          if(u.temp7)n.temp7=u.temp7;
+          if(u.tempMax)n.tempMax=u.tempMax;
           return n;
         });
       }
@@ -367,9 +378,11 @@ function App(){
         var transkription=e.results[0][0].transcript;
         var zt=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
         setMsgs(m=>[...m,{role:'user',content:transkription}]);
-        var parsed=parseLokal(transkription,form);
+        var parsed=parseLokal(transkription,{ausgefuehrteArbeiten:''});
         setForm(f=>{
           var n={...f,...(parsed.updates||{})};
+          // Arbeiten an den AKTUELLEN Formularstand anhängen (nicht an einen veralteten)
+          if(parsed.updates&&parsed.updates.ausgefuehrteArbeiten!=null)n.ausgefuehrteArbeiten=(f.ausgefuehrteArbeiten?f.ausgefuehrteArbeiten+'\n':'')+parsed.updates.ausgefuehrteArbeiten;
           if(parsed.updates&&parsed.updates.arbeitskraefte)n.arbeitskraefte={...f.arbeitskraefte,...parsed.updates.arbeitskraefte};
           if(parsed.updates&&parsed.updates.geraete)n.geraete={...f.geraete,...parsed.updates.geraete};
           n.medien=[...(f.medien||[]),{typ:'sprache',dataUrl:null,beschreibung:'Aufnahme '+zt,transkription:transkription}];
@@ -398,21 +411,32 @@ function App(){
     if(f.length>0&&!bestaetigen){setFehlend(f);alert('Fehlende Felder: '+f.join(', '));return;}
     setSaveStatus('saving');
     try{
-      var berichtData={projekt_id:aktivProjekt.id,blatt_nr:blattNr,datum:form.datum?form.datum.split('.').reverse().join('-'):new Date().toISOString().split('T')[0],arbeitszeit:form.arbeitszeit,temp_7h:form.temp7,temp_12h:form.temp12,temp_16h:form.temp16,temp_max:form.tempMax,temp_min:form.tempMin,niederschlag:form.niederschlag,luftbewegung:form.luftbewegung,ak_polier:form.arbeitskraefte.polier,ak_werkpolier:form.arbeitskraefte.werkpolier,ak_vorarbeiter:form.arbeitskraefte.vorarbeiter,ak_maurer:form.arbeitskraefte.maurer,ak_zimmerer:form.arbeitskraefte.zimmerer,ak_betonbauer:form.arbeitskraefte.betonbauer,ak_helfer:form.arbeitskraefte.helfer,ak_maschinenpersonal:form.arbeitskraefte.maschinenpersonal,ak_azubis:form.arbeitskraefte.azubis,g_raupen:parseInt(form.geraete.raupen)||0,g_bagger:parseInt(form.geraete.bagger)||0,g_kraene:parseInt(form.geraete.kraene)||0,g_kompressor:parseInt(form.geraete.kompressor)||0,g_verd_geraete:parseInt(form.geraete.verdGeraete)||0,g_lkw:parseInt(form.geraete.lkw)||0,g_betonstahl:parseInt(form.geraete.betonstahl)||0,g_beton:parseInt(form.geraete.beton)||0,nachunternehmer:form.nachunternehmer,ausgefuehrte_arbeiten:form.ausgefuehrteArbeiten,sonstiges:form.sonstiges,besuche_text:form.besucheText,polier_name:form.besuche.polier,bauleiter_name:form.besuche.bauleiter,bauherr_name:form.besuche.bauherr,status:bestaetigen?'bestaetigt':'entwurf',fehlende_felder:f,
+      var berichtData={projekt_id:(berichtEditId&&editProjektRef.current)||aktivProjekt.id,blatt_nr:blattNr,datum:form.datum?form.datum.split('.').reverse().join('-'):new Date().toISOString().split('T')[0],arbeitszeit:form.arbeitszeit,temp_7h:form.temp7,temp_12h:form.temp12,temp_16h:form.temp16,temp_max:form.tempMax,temp_min:form.tempMin,niederschlag:form.niederschlag,luftbewegung:form.luftbewegung,ak_polier:form.arbeitskraefte.polier,ak_werkpolier:form.arbeitskraefte.werkpolier,ak_vorarbeiter:form.arbeitskraefte.vorarbeiter,ak_maurer:form.arbeitskraefte.maurer,ak_zimmerer:form.arbeitskraefte.zimmerer,ak_betonbauer:form.arbeitskraefte.betonbauer,ak_helfer:form.arbeitskraefte.helfer,ak_maschinenpersonal:form.arbeitskraefte.maschinenpersonal,ak_azubis:form.arbeitskraefte.azubis,g_raupen:(parseInt(form.geraete.raupen)||0)>0,g_raupen_anzahl:parseInt(form.geraete.raupen)||0,g_bagger:(parseInt(form.geraete.bagger)||0)>0,g_bagger_anzahl:parseInt(form.geraete.bagger)||0,g_kraene:(parseInt(form.geraete.kraene)||0)>0,g_kraene_anzahl:parseInt(form.geraete.kraene)||0,g_kompressor:(parseInt(form.geraete.kompressor)||0)>0,g_kompressor_anzahl:parseInt(form.geraete.kompressor)||0,g_verd_geraete:(parseInt(form.geraete.verdGeraete)||0)>0,g_verd_geraete_anzahl:parseInt(form.geraete.verdGeraete)||0,g_lkw:(parseInt(form.geraete.lkw)||0)>0,g_lkw_anzahl:parseInt(form.geraete.lkw)||0,g_betonstahl:(parseInt(form.geraete.betonstahl)||0)>0,g_betonstahl_anzahl:parseInt(form.geraete.betonstahl)||0,g_beton:(parseInt(form.geraete.beton)||0)>0,g_beton_anzahl:parseInt(form.geraete.beton)||0,nachunternehmer:form.nachunternehmer,ausgefuehrte_arbeiten:form.ausgefuehrteArbeiten,sonstiges:form.sonstiges,besuche_text:form.besucheText,polier_name:form.besuche.polier,bauleiter_name:form.besuche.bauleiter,bauherr_name:form.besuche.bauherr,status:bestaetigen?'bestaetigt':'entwurf',fehlende_felder:f,
         anhang_text:form.anhangText||'',
         medien_json:form.medien&&form.medien.length>0?JSON.stringify(form.medien.map(function(m){return{typ:m.typ,beschreibung:m.beschreibung||'',transkription:m.transkription||''};})):null
       };
+      var saved;
       if(berichtEditId){
-        await sbUpdateBericht(token,berichtEditId,berichtData);
-        setBerichtEditId(null);
+        saved=await sbUpdateBericht(token,berichtEditId,berichtData);
       } else {
-        await sb.insert('berichte',token,berichtData);
-      };
-      setBlattNr(n=>n+1);
+        saved=await sb.insert('berichte',token,berichtData);
+      }
+      if(!saved||!saved.id)throw new Error('Supabase hat den Bericht nicht zurückgegeben (Rechte/RLS prüfen).');
+      if(bestaetigen){
+        editProjektRef.current=null;setBerichtEditId(null);ladeBlattNr(saved.projekt_id||aktivProjekt.id);
+      } else {
+        editProjektRef.current=saved.projekt_id||berichtData.projekt_id;setBerichtEditId(saved.id);
+      }
       setSaveStatus('ok');
-      setMsgs(m=>[...m,{role:'assistant',content:'Blatt '+blattNr+(bestaetigen?' bestätigt':'als Entwurf')+' gespeichert!'}]);
+      setMsgs(m=>[...m,{role:'assistant',content:'Blatt '+blattNr+(bestaetigen?' bestätigt':' als Entwurf')+' gespeichert!'}]);
       if(bestaetigen){setTimeout(function(){setForm(mkForm());setMsgs([]);histRef.current=[];},1500);}
-    }catch(e){setSaveStatus('error');console.error(e);}
+    }catch(e){
+      setSaveStatus('error');console.error(e);
+      var em=e&&e.message||String(e);
+      var hinweis=/fetch|network|failed/i.test(em)?' – Supabase nicht erreichbar (Projekt pausiert? Auf supabase.com "Restore project" klicken).':'';
+      setMsgs(m=>[...m,{role:'assistant',content:'Fehler beim Speichern: '+em+hinweis+' Der Bericht wurde NICHT gespeichert.'}]);
+      alert('Fehler beim Speichern: '+em+hinweis);
+    }
     setTimeout(()=>setSaveStatus(null),3000);
   }
 
@@ -478,7 +502,7 @@ function App(){
         <div style={{fontSize:11,fontWeight:700,color:'var(--rb-muted)',textTransform:'uppercase',letterSpacing:.5,marginBottom:10}}>Projekte</div>
         {projekte.length===0&&<div style={{fontSize:13,color:'var(--rb-muted)',padding:'8px 0',textAlign:'center'}}>Noch keine Projekte.</div>}
         {projekte.map(function(p){return(
-          <button key={p.id} onClick={function(){setAktivProjekt(p);setBlattNr(1);setForm(mkForm());setMsgs([]);}}
+          <button key={p.id} onClick={function(){setAktivProjekt(p);setBerichtEditId(null);setForm(mkForm());setMsgs([]);ladeBlattNr(p.id);}}
             style={{width:'100%',textAlign:'left',background:aktivProjekt&&aktivProjekt.id===p.id?'var(--rb-red-soft)':'transparent',border:'none',borderRadius:0,padding:'10px 12px',cursor:'pointer',fontFamily:'inherit',marginBottom:4,display:'flex',alignItems:'center',gap:10}}>
             <div style={{width:8,height:8,borderRadius:'50%',flexShrink:0,background:aktivProjekt&&aktivProjekt.id===p.id?'var(--rb-red)':'#ddd'}}/>
             <div style={{flex:1}}>
@@ -589,7 +613,7 @@ function App(){
             <div style={{display:'flex',alignItems:'center',gap:8}}>
               <span style={{fontSize:13,color:'var(--rb-ok)',fontWeight:700}}>Bearbeitungsmodus</span>
               <span style={{fontSize:11,color:'var(--rb-ink2)'}}>Blatt {blattNr}</span>
-              <button onClick={function(){setBerichtEditId(null);setForm(mkForm());setTab('home');}}
+              <button onClick={function(){editProjektRef.current=null;setBerichtEditId(null);setForm(mkForm());setTab('home');if(aktivProjekt)ladeBlattNr(aktivProjekt.id);}}
                 style={{marginLeft:'auto',padding:'5px 10px',background:'var(--rb-red)',color:'#fff',border:'none',borderRadius:0,cursor:'pointer',fontSize:11,fontFamily:'inherit',fontWeight:700}}>
                 Abbrechen
               </button>
@@ -701,7 +725,7 @@ function App(){
   // ── Archiv Tab ─────────────────────────────────────────────────
   function berichtBearbeitenM(b){
     var f={
-      datum:b.datum?new Date(b.datum).toLocaleDateString('de-DE'):'',
+      datum:b.datum?new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}):'',
       arbeitszeit:b.arbeitszeit||'07:00 - 16:00 Uhr',
       temp7:b.temp_7h||'',temp12:b.temp_12h||'',temp16:b.temp_16h||'',
       tempMax:b.temp_max||'',tempMin:b.temp_min||'',
@@ -718,8 +742,11 @@ function App(){
       anhangText:b.anhang_text||'',
       medien:b.medien_json?JSON.parse(b.medien_json):[]
     };
+    editProjektRef.current=b.projekt_id;
     setBerichtEditId(b.id);
     setBlattNr(b.blatt_nr);
+    var bp=projekte.find(function(p){return p.id===b.projekt_id;});
+    if(bp&&(!aktivProjekt||aktivProjekt.id!==bp.id))setAktivProjekt(bp);
     setForm(f);
     setTab('form');
     setMsgs(function(m){return [...m,{role:'assistant',content:'Bericht Blatt '+b.blatt_nr+' geladen.'}];});
@@ -731,6 +758,7 @@ function App(){
       var aktToken=token;
       try{var refreshed=await sb.refresh();if(refreshed)aktToken=refreshed;}catch(e2){}
       await sbDeleteBericht(aktToken,id);
+      setArchivVersion(function(v){return v+1;});
       setMsgs(function(m){return [...m,{role:'assistant',content:'Bericht Blatt '+blattNr+' geloescht.'}];});
     }catch(e){
       if(e.message&&e.message.toLowerCase().includes('jwt')){
@@ -759,7 +787,7 @@ function App(){
         if(Array.isArray(d))setArchiv(d);
         setLoading(false);
       }).catch(function(){setLoading(false);});
-    },[token]);
+    },[token,archivVersion]);
 
     // Berechne Meta-Daten
     var archivMeta=archiv.map(function(b){
@@ -837,7 +865,7 @@ function App(){
                   <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
                     <div style={{width:8,height:8,borderRadius:'50%',background:b.status==='bestaetigt'?'#2E7D32':'#aaa',flexShrink:0}}/>
                     <span style={{fontWeight:700,fontSize:14}}>Blatt {b.blatt_nr}</span>
-                    <span style={{fontSize:12,color:'var(--rb-muted)'}}>{b.datum?new Date(b.datum).toLocaleDateString('de-DE'):''}</span>
+                    <span style={{fontSize:12,color:'var(--rb-muted)'}}>{b.datum?new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}):''}</span>
                     <span style={{marginLeft:'auto',fontSize:11,padding:'2px 8px',borderRadius:0,background:b.status==='bestaetigt'?'var(--rb-ok-soft)':'var(--rb-surface2)',color:b.status==='bestaetigt'?'var(--rb-ok)':'var(--rb-muted)',fontWeight:600}}>
                       {b.status==='bestaetigt'?'Bestätigt':'Entwurf'}
                     </span>
@@ -1116,12 +1144,12 @@ function App(){
 
     {/* Content */}
     <div style={{flex:1,overflow:'hidden',background:'var(--rb-bg)'}}>
-      {tab==='home'&&<div style={{overflowY:'auto',height:'100%',paddingBottom:16}}><HomeTab/></div>}
-      {tab==='chat'&&<ChatTab/>}
-      {tab==='form'&&<FormTab/>}
-      {tab==='archiv'&&<ArchivTab/>}
-      {tab==='projekte'&&<ProjekteMobileTab/>}
-      {tab==='einstellungen'&&<EinstellungenTab/>}
+      {tab==='home'&&<div style={{overflowY:'auto',height:'100%',paddingBottom:16}}><TabSlot key="home" render={HomeTab}/></div>}
+      {tab==='chat'&&<TabSlot key="chat" render={ChatTab}/>}
+      {tab==='form'&&<TabSlot key="form" render={FormTab}/>}
+      {tab==='archiv'&&<TabSlot key="archiv" render={ArchivTab}/>}
+      {tab==='projekte'&&<TabSlot key="projekte" render={ProjekteMobileTab}/>}
+      {tab==='einstellungen'&&<TabSlot key="einstellungen" render={EinstellungenTab}/>}
     </div>
 
     {/* Bottom Navigation */}
@@ -1140,9 +1168,13 @@ function App(){
         {/* Header */}
         <div style={{background:'#1a1a1a',padding:'12px 16px',display:'flex',alignItems:'center',gap:10,flexShrink:0}}>
           <span style={{fontWeight:700,fontSize:15,color:'#fff',flex:1}}>📄 Vorschau · Blatt {blattNr}</span>
+          <button onClick={function(){window.print();}} title="Druckdialog öffnen – dort 'Als PDF sichern' wählen"
+            style={{padding:'8px 12px',background:'#1565C0',color:'#fff',border:'none',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:13,fontFamily:'inherit'}}>
+            🖨 PDF
+          </button>
           <button onClick={function(){exportBericht(true);setPdfVorschau(null);}}
             style={{padding:'8px 14px',background:'var(--rb-red)',color:'#fff',border:'none',borderRadius:0,cursor:'pointer',fontWeight:700,fontSize:13,fontFamily:'inherit'}}>
-            ✓ Bestätigen + PDF
+            ✓ Bestätigen
           </button>
           <button onClick={function(){setPdfVorschau(null);}}
             style={{padding:'8px 14px',background:'#333',color:'#fff',border:'none',borderRadius:0,cursor:'pointer',fontWeight:700,fontSize:15,fontFamily:'inherit'}}>
@@ -1151,7 +1183,7 @@ function App(){
         </div>
         {/* Vorschau-Inhalt */}
         <div style={{flex:1,overflowY:'auto',background:'var(--rb-surface2)',padding:16}}>
-          <div style={{background:'var(--rb-surface)',borderRadius:0,padding:20,maxWidth:600,margin:'0 auto',boxShadow:'0 2px 12px rgba(0,0,0,.15)',fontFamily:'serif',fontSize:13}}>
+          <div id="druck-bericht" style={{background:'var(--rb-surface)',borderRadius:0,padding:20,maxWidth:600,margin:'0 auto',boxShadow:'0 2px 12px rgba(0,0,0,.15)',fontFamily:'serif',fontSize:13}}>
             {/* Header Zeile */}
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:12,paddingBottom:12,borderBottom:'2px solid var(--rb-red)'}}>
               <div>
@@ -1224,7 +1256,7 @@ function App(){
             </div>
           </div>
           <div style={{textAlign:'center',fontSize:11,color:'var(--rb-muted)',margin:'12px 0'}}>
-            Tippe "Bestätigen + PDF" um das fertige PDF zu erstellen und herunterzuladen
+            "🖨 PDF" öffnet den Druckdialog – dort "Als PDF sichern" wählen. "✓ Bestätigen" speichert den Bericht. Ein PDF im Firmenlayout gibt es zusätzlich am PC im Archiv.
           </div>
         </div>
       </div>

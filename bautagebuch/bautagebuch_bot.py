@@ -9,9 +9,9 @@ Umgebungsvariablen in Railway setzen:
   SUPABASE_KEY = dein Supabase publishable key
 """
 
-import os, json, logging
+import os, re, logging
 from datetime import datetime, time as dtime
-from pathlib import Path
+from zoneinfo import ZoneInfo
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, MessageHandler, CommandHandler, filters, ContextTypes
 from supabase import create_client
@@ -23,8 +23,23 @@ SUPABASE_KEY  = os.environ.get("SUPABASE_KEY", "")
 APP_URL       = os.environ.get("APP_URL", "https://simonriedelbau.github.io/bautagebuch/")
 TAGESENDE_H   = int(os.environ.get("TAGESENDE_H", "16"))
 TAGESENDE_M   = int(os.environ.get("TAGESENDE_M", "30"))
+# Server (Railway) läuft in UTC – alle Zeiten in deutscher Zeit rechnen
+TZ            = ZoneInfo(os.environ.get("TZ_NAME", "Europe/Berlin"))
 
-BESTAETIGUNG = ["bestätigt","bestaetigt","ok","confirmed","passt","✅","👍"]
+BESTAETIGUNG_WOERTER = {"bestätigt", "bestaetigt", "ok", "okay", "confirmed", "passt"}
+BESTAETIGUNG_EMOJIS  = ("✅", "👍")
+
+def jetzt():
+    return datetime.now(TZ)
+
+def ist_bestaetigung(text: str) -> bool:
+    """Nur kurze Bestätigungen zählen ('Bestätigt', 'passt so', '👍') –
+    nicht Arbeitsmeldungen wie 'Schalung angepasst' oder 'Lokal nachbetoniert'."""
+    t = text.strip().lower()
+    if any(e in t for e in BESTAETIGUNG_EMOJIS) and len(t.split()) <= 3:
+        return True
+    woerter = re.findall(r"[a-zäöüß]+", t)
+    return 0 < len(woerter) <= 3 and woerter[0] in BESTAETIGUNG_WOERTER
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,7 +59,8 @@ def get_or_create_projekt(chat_id: str, chat_name: str):
     if result.data:
         return result.data[0]
     # Suche nach Projekt mit gleichem Namen
-    result2 = sb.table("projekte").select("*").ilike("name", chat_name).execute()
+    name_muster = re.sub(r"([%_\\])", r"\\\1", chat_name)  # Platzhalter im Namen entschärfen
+    result2 = sb.table("projekte").select("*").ilike("name", name_muster).execute()
     if result2.data:
         # Chat-ID verknüpfen
         sb.table("projekte").update({"telegram_chat_id": chat_id}).eq("id", result2.data[0]["id"]).execute()
@@ -66,19 +82,22 @@ def save_nachricht(projekt_id: str, chat_id: str, absender: str, text: str):
         "chat_id": chat_id,
         "absender": absender,
         "text": text,
-        "datum": datetime.now().date().isoformat(),
+        "datum": jetzt().date().isoformat(),
         "verarbeitet": False
     }).execute()
 
-def get_heutige_nachrichten(projekt_id: str):
+def get_heutige_nachrichten(projekt_id: str, nur_offene: bool = False):
+    if not projekt_id:
+        return []
     sb = get_supabase()
-    heute = datetime.now().date().isoformat()
-    result = sb.table("telegram_nachrichten")\
+    heute = jetzt().date().isoformat()
+    query = sb.table("telegram_nachrichten")\
         .select("*")\
         .eq("projekt_id", projekt_id)\
-        .eq("datum", heute)\
-        .order("zeitpunkt")\
-        .execute()
+        .eq("datum", heute)
+    if nur_offene:
+        query = query.eq("verarbeitet", False)
+    result = query.order("zeitpunkt").execute()
     return result.data or []
 
 def get_naechste_blatt_nr(projekt_id: str) -> int:
@@ -99,21 +118,22 @@ def speichere_bericht(projekt_id: str, nachrichten: list, blatt_nr: int):
         f"[{n.get('zeitpunkt','')[:16].replace('T',' ')}] {n['absender']}: {n['text']}"
         for n in nachrichten
     ])
-    heute = datetime.now().date().isoformat()
+    heute = jetzt().date().isoformat()
     result = sb.table("berichte").insert({
         "projekt_id": projekt_id,
         "blatt_nr": blatt_nr,
         "datum": heute,
         "ausgefuehrte_arbeiten": arbeiten_text,
         "status": "bestaetigt",
-        "bestaetigt_am": datetime.now().isoformat()
+        "bestaetigt_am": jetzt().isoformat()
     }).execute()
-    # Nachrichten als verarbeitet markieren
-    sb.table("telegram_nachrichten")\
-        .update({"verarbeitet": True})\
-        .eq("projekt_id", projekt_id)\
-        .eq("datum", heute)\
-        .execute()
+    # Genau die übernommenen Nachrichten als verarbeitet markieren
+    ids = [n["id"] for n in nachrichten if n.get("id") is not None]
+    if ids:
+        sb.table("telegram_nachrichten")\
+            .update({"verarbeitet": True})\
+            .in_("id", ids)\
+            .execute()
     return result.data[0] if result.data else None
 
 # ── App Button ────────────────────────────────────────────────────
@@ -192,14 +212,17 @@ async def nachricht_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         projekt = get_or_create_projekt(chat_id, chat_name)
 
         # Bestätigung prüfen
-        if any(b in text.lower() for b in BESTAETIGUNG):
-            nachrichten = get_heutige_nachrichten(projekt["id"])
+        if ist_bestaetigung(text):
+            nachrichten = get_heutige_nachrichten(projekt["id"], nur_offene=True)
             if not nachrichten:
-                await msg.reply_text("Heute noch keine Einträge zum Bestätigen.")
+                await msg.reply_text("Keine offenen Einträge zum Bestätigen (heute leer oder schon bestätigt).")
                 return
             blatt_nr = get_naechste_blatt_nr(projekt["id"])
             await msg.reply_text("Bestätigt! Speichere Bericht...")
             bericht = speichere_bericht(projekt["id"], nachrichten, blatt_nr)
+            if not bericht:
+                await msg.reply_text("Bericht konnte nicht gespeichert werden. Bitte in der App prüfen.", reply_markup=app_button())
+                return
             await msg.reply_text(
                 f"Bericht Blatt {blatt_nr} gespeichert!\n"
                 f"Projekt: {projekt['name']}\n"
@@ -215,12 +238,16 @@ async def nachricht_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     except Exception as e:
         log.error(f"Nachricht Fehler: {e}", exc_info=True)
+        try:
+            await msg.reply_text("Eintrag konnte nicht gespeichert werden (Datenbank nicht erreichbar?). Bitte später erneut senden.")
+        except Exception:
+            pass
 
 async def sende_tagesuebersicht(chat_id: str, chat_name: str, context):
     try:
         projekt = get_or_create_projekt(chat_id, chat_name)
         nachrichten = get_heutige_nachrichten(projekt["id"])
-        heute = datetime.now().strftime("%d.%m.%Y")
+        heute = jetzt().strftime("%d.%m.%Y")
 
         if not nachrichten:
             await context.bot.send_message(
@@ -252,9 +279,13 @@ async def sende_tagesuebersicht(chat_id: str, chat_name: str, context):
         log.error(f"Übersicht Fehler für {chat_id}: {e}")
 
 async def tagesend_job(context: ContextTypes.DEFAULT_TYPE):
-    """Täglich um 16:30 automatisch."""
-    sb = get_supabase()
-    result = sb.table("projekte").select("telegram_chat_id, name").eq("status","aktiv").execute()
+    """Täglich zur eingestellten Uhrzeit (deutsche Zeit) automatisch."""
+    try:
+        sb = get_supabase()
+        result = sb.table("projekte").select("telegram_chat_id, name").eq("status","aktiv").execute()
+    except Exception as e:
+        log.error(f"Tagesabschluss: Projekte konnten nicht geladen werden: {e}")
+        return
     for p in (result.data or []):
         if p.get("telegram_chat_id"):
             await sende_tagesuebersicht(p["telegram_chat_id"], p["name"], context)
@@ -264,6 +295,9 @@ def main():
     if not BOT_TOKEN:
         log.error("BOT_TOKEN nicht gesetzt! In Railway unter Variables eintragen.")
         return
+    if not SUPABASE_KEY:
+        log.error("SUPABASE_KEY nicht gesetzt! In Railway unter Variables eintragen.")
+        return
 
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start",      cmd_start))
@@ -272,11 +306,14 @@ def main():
     app.add_handler(CommandHandler("uebersicht", cmd_uebersicht))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, nachricht_handler))
 
-    app.job_queue.run_daily(
-        tagesend_job,
-        time=dtime(hour=TAGESENDE_H, minute=TAGESENDE_M),
-        name="tagesabschluss"
-    )
+    if app.job_queue is None:
+        log.error("JobQueue fehlt – 'python-telegram-bot[job-queue]' installieren. Tagesabschluss deaktiviert.")
+    else:
+        app.job_queue.run_daily(
+            tagesend_job,
+            time=dtime(hour=TAGESENDE_H, minute=TAGESENDE_M, tzinfo=TZ),
+            name="tagesabschluss"
+        )
 
     log.info("="*50)
     log.info("  Bautagebuch Bot gestartet - Riedel Bau GmbH")

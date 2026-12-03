@@ -892,21 +892,34 @@ function parseLokal(text, form) {
   if (Object.keys(gUpdates).length > 0) updates.geraete = gUpdates;
   // Wetter erkennen
   if (t.match(/\d+\s*(grad|°c|°)/)) {
-    var temps = text.match(/(\d+)\s*(grad|°[cC]?)/g);
-    if (temps && temps.length >= 1) updates.temp7 = temps[0].replace(/grad/i, '').trim() + '°C';
-    if (temps && temps.length >= 2) updates.tempMax = temps[1].replace(/grad/i, '').trim() + '°C';
+    var temps = text.match(/-?\d+\s*(grad|°[cC]?)/gi);
+    var tempWert = function (s) {
+      return s.replace(/grad|°[cC]?/i, '').trim() + '°C';
+    };
+    if (temps && temps.length >= 1) updates.temp7 = tempWert(temps[0]);
+    if (temps && temps.length >= 2) updates.tempMax = tempWert(temps[1]);
   }
   if (t.includes('regen')) updates.niederschlag = 'Regenschauer';
   if (t.includes('schnee')) updates.niederschlag = 'Schneefall';
-  if (t.includes('windstill') || t.includes('still')) updates.luftbewegung = 'still';
-  if (t.includes('wind')) updates.luftbewegung = 'mäßiger Wind';
   if (t.includes('sturm')) updates.luftbewegung = 'starker Wind';
-  // Ausgeführte Arbeiten - immer erfassen wenn nichts anderes erkannt
-  if (!antwort || Object.keys(updates).length === 0) {
+  else if (t.includes('windstill') || /\bstill\b/.test(t)) updates.luftbewegung = 'still';
+  else if (t.includes('wind')) updates.luftbewegung = 'mäßiger Wind';
+  // Ausgeführte Arbeiten: immer erfassen, wenn die Nachricht mehr als nur Zahlen/Wetter enthält
+  var rest = t
+    .replace(/-?\d+\s*(grad|°c?)/g, ' ')
+    .replace(/\d+\s*[a-zäöüß]+/g, ' ')
+    .replace(/\b(und|haben|hat|sind|ist|waren|war|heute|es|die|der|das|da|mit|bei|grad|bewölkt|sonnig|regen|wind|windstill|still|schnee|sturm|leute|mann)\b/g, ' ')
+    .replace(/[^a-zäöüß]+/g, ' ')
+    .trim();
+  var istArbeit = rest.split(/\s+/).filter(function (w) {
+    return w.length >= 4;
+  }).length >= 1;
+  if (istArbeit || Object.keys(updates).length === 0) {
     var neu = (form.ausgefuehrteArbeiten ? form.ausgefuehrteArbeiten + '\n' : '') + text;
     updates.ausgefuehrteArbeiten = neu;
-    if (!antwort) antwort = 'Notiert in Ausgeführte Arbeiten!';
+    antwort = antwort ? antwort + ' Arbeiten notiert.' : 'Notiert in Ausgeführte Arbeiten!';
   }
+  if (!antwort && (updates.temp7 || updates.luftbewegung || updates.niederschlag)) antwort = 'Wetter aktualisiert!';
   return {
     antwort: antwort || 'Verstanden!',
     updates: updates
@@ -1495,7 +1508,7 @@ function ProjektEinstellungen(_ref3) {
 async function dlZip(entries, label) {
   var zip = new JSZip();
   entries.forEach(function (b) {
-    var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE').replace(/\./g, '-') : '';
+    var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}).replace(/\./g, '-') : '';
     var fn = 'Bautagebuch_' + b.projekt_name.replace(/\s+/g, '_') + '_Blatt' + String(b.blatt_nr).padStart(3, '0') + '_' + datum + '.pdf';
     var folder = zip.folder(b.projekt_name).folder(b.jahr || '2026').folder(b.kw || 'KW01');
     var doc = buildEinfachesPDF(b);
@@ -1513,13 +1526,13 @@ async function dlZip(entries, label) {
 }
 function dlEinzelPDF(b) {
   var doc = buildEinfachesPDF(b);
-  var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE').replace(/\./g, '-') : '';
+  var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}).replace(/\./g, '-') : '';
   doc.save('Bautagebuch_Blatt' + String(b.blatt_nr).padStart(3, '0') + '_' + datum + '.pdf');
 }
 function buildEinfachesPDF(b) {
   // Reconstruct form object from bericht DB row
   var form = {
-    datum: b.datum ? new Date(b.datum).toLocaleDateString('de-DE') : '',
+    datum: b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}) : '',
     arbeitszeit: b.arbeitszeit || '07:00 - 16:00 Uhr',
     temp7: b.temp_7h || '',
     temp12: b.temp_12h || '',
@@ -1635,6 +1648,8 @@ function App() {
     _useState56 = _slicedToArray(_useState55, 2),
     bericht_edit_id = _useState56[0],
     setBericht_edit_id = _useState56[1]; // null=new, id=editing existing
+  // Projekt des gerade bearbeiteten Berichts (verhindert Verschieben in falsches Projekt)
+  const editProjektRef = useRef(null);
   const _useState57 = useState([]),
     _useState58 = _slicedToArray(_useState57, 2),
     fehlend = _useState58[0],
@@ -1840,7 +1855,15 @@ function App() {
   // Load next Blatt-Nr when project changes
   useEffect(function () {
     if (!token || !aktivProjekt) return;
+    if (editProjektRef.current) {
+      // Bearbeitung läuft im selben Projekt: Blatt-Nr. des Berichts behalten
+      if (editProjektRef.current === aktivProjekt.id) return;
+      // Nutzer hat während der Bearbeitung das Projekt gewechselt: Bearbeitung beenden
+      editProjektRef.current = null;
+      setBericht_edit_id(null);
+    }
     sb.select('berichte', token, 'projekt_id=eq.' + aktivProjekt.id + '&order=blatt_nr.desc&limit=1', 'blatt_nr').then(function (data) {
+      if (editProjektRef.current) return;
       if (Array.isArray(data) && data[0]) setBlattNr(data[0].blatt_nr + 1);else setBlattNr(1);
     }).catch(function () {
       setBlattNr(1);
@@ -1894,31 +1917,25 @@ function App() {
         // Fallback: heutiges Datum
         isoDate = new Date().toISOString().split('T')[0];
       }
-      var heute = new Date().toISOString().split('T')[0];
+      // "Heute" in deutscher Zeit (nicht UTC)
+      var heute = new Date().toLocaleDateString('sv-SE', {
+        timeZone: 'Europe/Berlin'
+      });
       var istVergangenheit = isoDate < heute;
       var istZukunft = isoDate > heute;
-
-      var url;
-      if (istVergangenheit) {
-        // Historische Wetterdaten (ERA5 Reanalysis)
-        url = 'https://archive-api.open-meteo.com/v1/archive?latitude=' + aktivProjekt.lat
-          + '&longitude=' + aktivProjekt.lon
-          + '&start_date=' + isoDate + '&end_date=' + isoDate
-          + '&hourly=temperature_2m,weathercode,windspeed_10m'
-          + '&daily=temperature_2m_max,temperature_2m_min'
-          + '&timezone=Europe/Berlin';
-      } else {
-        // Vorhersage (heute oder Zukunft)
-        var daysAhead = istZukunft ? Math.min(16, Math.ceil((new Date(isoDate) - new Date(heute)) / 86400000) + 1) : 1;
-        url = 'https://api.open-meteo.com/v1/forecast?latitude=' + aktivProjekt.lat
-          + '&longitude=' + aktivProjekt.lon
-          + '&hourly=temperature_2m,weathercode,windspeed_10m'
-          + '&daily=temperature_2m_max,temperature_2m_min'
-          + '&timezone=Europe/Berlin&forecast_days=' + daysAhead;
-      }
+      var tageDiff = Math.round((new Date(isoDate) - new Date(heute)) / 86400000);
+      // Forecast-API liefert ca. 3 Monate zurück bis 16 Tage voraus; das Archiv erst nach ~5 Tagen Verzug
+      var basis = tageDiff >= -90 && tageDiff <= 15 ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive';
+      var url = basis + '?latitude=' + aktivProjekt.lat
+        + '&longitude=' + aktivProjekt.lon
+        + '&start_date=' + isoDate + '&end_date=' + isoDate
+        + '&hourly=temperature_2m,weathercode,windspeed_10m'
+        + '&daily=temperature_2m_max,temperature_2m_min'
+        + '&timezone=Europe/Berlin';
 
       var r = await fetch(url);
       var d = await r.json();
+      if (!r.ok || d.error || !d.hourly) throw new Error(d.reason || 'Wetterdienst antwortet nicht (' + r.status + ')');
 
       // Stunden-Index berechnen: welche Stunden gehören zum gesuchten Datum?
       var times = d.hourly.time || [];
@@ -1944,12 +1961,18 @@ function App() {
       var ws16 = (d.hourly.windspeed_10m && d.hourly.windspeed_10m[h16]) || 0;
       var avg  = (ws7 + ws12 + ws16) / 3;
 
+      // Fehlende Werte leer lassen statt "0°C" einzutragen
+      var fmtT = function (v) {
+        return v == null || isNaN(v) ? '' : Math.round(v) + '\u00b0C';
+      };
+      var hT = d.hourly.temperature_2m || [];
+      if (hT[h7] == null && hT[h12] == null && hT[h16] == null) throw new Error('Für ' + datumRaw + ' liegen noch keine Wetterdaten vor');
       var w = {
-        temp7:  Math.round((d.hourly.temperature_2m && d.hourly.temperature_2m[h7])  || 0) + '\u00b0C',
-        temp12: Math.round((d.hourly.temperature_2m && d.hourly.temperature_2m[h12]) || 0) + '\u00b0C',
-        temp16: Math.round((d.hourly.temperature_2m && d.hourly.temperature_2m[h16]) || 0) + '\u00b0C',
-        tempMax: Math.round((d.daily && d.daily.temperature_2m_max && d.daily.temperature_2m_max[dayIdx]) || 0) + '\u00b0C',
-        tempMin: Math.round((d.daily && d.daily.temperature_2m_min && d.daily.temperature_2m_min[dayIdx]) || 0) + '\u00b0C',
+        temp7: fmtT(hT[h7]),
+        temp12: fmtT(hT[h12]),
+        temp16: fmtT(hT[h16]),
+        tempMax: fmtT(d.daily && d.daily.temperature_2m_max && d.daily.temperature_2m_max[dayIdx]),
+        tempMin: fmtT(d.daily && d.daily.temperature_2m_min && d.daily.temperature_2m_min[dayIdx]),
         niederschlag: getN(code),
         luftbewegung: getW(avg)
       };
@@ -2018,13 +2041,19 @@ function App() {
               }]);
             });
             // Direkter Übertrag in Ausgeführte Arbeiten + lokaler Parser
-            var parsed = parseLokal(transkription, form);
+            var parsed = parseLokal(transkription, {
+              ausgefuehrteArbeiten: ''
+            });
             setForm(function (f) {
               var n = Object.assign({}, f),
                 u = parsed.updates;
-              if (u.ausgefuehrteArbeiten != null) n.ausgefuehrteArbeiten = u.ausgefuehrteArbeiten;
+              // An den aktuellen Formularstand anhängen (nicht an einen veralteten)
+              if (u.ausgefuehrteArbeiten != null) n.ausgefuehrteArbeiten = (f.ausgefuehrteArbeiten ? f.ausgefuehrteArbeiten + '\n' : '') + u.ausgefuehrteArbeiten;
               if (u.arbeitskraefte) n.arbeitskraefte = Object.assign({}, f.arbeitskraefte, u.arbeitskraefte);
               if (u.geraete) n.geraete = Object.assign({}, f.geraete, u.geraete);
+              if (u.niederschlag) n.niederschlag = u.niederschlag;
+              if (u.luftbewegung) n.luftbewegung = u.luftbewegung;
+              if (u.temp7) n.temp7 = u.temp7;
               // Auch in medien speichern
               n.medien = (f.medien || []).concat([{
                 typ: 'sprache',
@@ -2228,7 +2257,7 @@ function App() {
   // ── Bericht Bearbeiten ─────────────────────────────────────────
   function berichtBearbeiten(b) {
     var f = {
-      datum: b.datum ? new Date(b.datum).toLocaleDateString('de-DE') : '',
+      datum: b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}) : '',
       arbeitszeit: b.arbeitszeit || '07:00 - 16:00 Uhr',
       temp7: b.temp_7h || '',
       temp12: b.temp_12h || '',
@@ -2270,8 +2299,14 @@ function App() {
       anhangText: b.anhang_text || '',
       medien: b.medien_json ? JSON.parse(b.medien_json) : []
     };
+    editProjektRef.current = b.projekt_id;
     setBericht_edit_id(b.id);
     setBlattNr(b.blatt_nr);
+    // Zum Projekt des Berichts wechseln, damit er beim Speichern nicht verschoben wird
+    var berichtProjekt = projekte.find(function (p) {
+      return p.id === b.projekt_id;
+    });
+    if (berichtProjekt && (!aktivProjekt || aktivProjekt.id !== berichtProjekt.id)) setAktivProjekt(berichtProjekt);
     setForm(f);
     setTab('form');
     // Scroll to top of page
@@ -2334,7 +2369,8 @@ function App() {
       // Bericht in Supabase speichern
       // Bericht in Supabase speichern
       var berichtData = {
-        projekt_id: aktivProjekt.id,
+        // Beim Bearbeiten im ursprünglichen Projekt bleiben
+        projekt_id: bericht_edit_id && editProjektRef.current || aktivProjekt.id,
         blatt_nr: blattNr,
         datum: form.datum ? form.datum.split('.').reverse().join('-') : todayISO(),
         arbeitszeit: form.arbeitszeit,
@@ -2385,23 +2421,29 @@ function App() {
       };
       var saved;
       if (bericht_edit_id) {
-        // Update existing bericht
-        saved = await sbUpdateBericht(token, bericht_edit_id, berichtData);
-        setBericht_edit_id(null); // Reset edit mode
+        // Update existing bericht (mit automatischem Token-Refresh)
+        saved = await sb.update('berichte', token, berichtData, 'id=eq.' + bericht_edit_id);
       } else {
         // Insert new bericht
         saved = await sb.insert('berichte', token, berichtData);
       }
+      if (!saved || !saved.id) throw new Error('Supabase hat den Bericht nicht zurückgegeben (Rechte/RLS prüfen).');
 
       // PDF generieren und herunterladen
       var doc = buildPDFDoc(form, aktivProjekt.name, aktivProjekt.bau_nr || '', blattNr);
       var fn = 'Bautagebuch_' + aktivProjekt.name.replace(/\s+/g, '-') + '_Blatt' + String(blattNr).padStart(3, '0') + '_' + form.datum.replace(/\./g, '-') + '.pdf';
       doc.save(fn);
 
-      // Naechste Blatt-Nr. laden
-      setBlattNr(function (n) {
-        return n + 1;
-      });
+      if (bestaetigen) {
+        // Bericht abgeschlossen: Bearbeitung beenden, nächste freie Blatt-Nr. laden
+        editProjektRef.current = null;
+        setBericht_edit_id(null);
+        ladeBlattNr(aktivProjekt.id);
+      } else {
+        // Entwurf: weitere Speicherungen aktualisieren denselben Bericht statt einen neuen anzulegen
+        editProjektRef.current = saved.projekt_id || berichtData.projekt_id;
+        setBericht_edit_id(saved.id);
+      }
       setSaveStatus('ok');
       setMsgs(function (m) {
         return m.concat([{
@@ -2421,6 +2463,15 @@ function App() {
     } catch (e) {
       console.error('Export Fehler:', e);
       setSaveStatus('error');
+      var em = e && e.message || String(e);
+      var hinweis = /fetch|network|failed/i.test(em) ? ' – Supabase nicht erreichbar (Projekt pausiert? Auf supabase.com "Restore project" klicken).' : '';
+      setMsgs(function (m) {
+        return m.concat([{
+          role: 'assistant',
+          content: 'Fehler beim Speichern: ' + em + hinweis + ' Der Bericht ist noch im Formular und wurde NICHT gespeichert.'
+        }]);
+      });
+      alert('Fehler beim Speichern: ' + em + hinweis);
     }
     setTimeout(function () {
       setSaveStatus(null);
@@ -3086,8 +3137,10 @@ function App() {
     }
   }, "Blatt ", React.createElement("input", {type:"number",min:1,value:blattNr,onChange:function(e){var v=parseInt(e.target.value);if(v>0)setBlattNr(v);},title:"Blatt-Nr. ändern",style:{width:44,background:"transparent",border:"none",borderBottom:"1px solid #1B5E20",color:"var(--rb-ok)",fontSize:13,fontFamily:"inherit",fontWeight:700,textAlign:"center",outline:"none",padding:"0 2px"}}), " wird bearbeitet"), /*#__PURE__*/React.createElement("button", {
     onClick: function () {
+      editProjektRef.current = null;
       setBericht_edit_id(null);
       setForm(mkForm());
+      ladeBlattNr(aktivProjekt && aktivProjekt.id);
       setTab('chat');
     },
     style: {
@@ -3977,7 +4030,7 @@ function App() {
           fontSize: 11,
           color: 'var(--rb-muted)'
         }
-      }, b.datum ? new Date(b.datum).toLocaleDateString('de-DE') : ''), /*#__PURE__*/React.createElement("span", {
+      }, b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}) : ''), /*#__PURE__*/React.createElement("span", {
         style: {
           fontSize: 11,
           color: 'var(--rb-muted)'
