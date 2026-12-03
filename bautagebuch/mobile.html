@@ -120,6 +120,200 @@ const sb={
   }
 };
 
+// ── Fotos (Supabase Storage) ─────────────────────────────────────
+// Fotos liegen im privaten Bucket "bautagebuch-fotos" unter <projekt_id>/<foto_id>.jpg.
+// Am Bericht steht nur die Liste (Spalte "medien"): {id, typ, pfad, beschreibung, transkription, breite, hoehe}.
+// Einrichtung: supabase-setup.sql einmalig im Supabase SQL Editor ausführen.
+const FOTO_BUCKET = 'bautagebuch-fotos';
+const FOTO_MAX_PX = 1600;
+function neueMedienId() {
+  return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+// Foto verkleinern (max. 1600 px, JPEG) – spart Datenvolumen auf der Baustelle
+function fotoVorbereiten(file) {
+  return new Promise(function (resolve, reject) {
+    var rd = new FileReader();
+    rd.onerror = function () {
+      reject(new Error('Datei konnte nicht gelesen werden'));
+    };
+    rd.onload = function () {
+      var img = new Image();
+      img.onerror = function () {
+        reject(new Error('Bildformat wird nicht unterstützt (bitte JPG oder PNG)'));
+      };
+      img.onload = function () {
+        var sc = Math.min(1, FOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * sc));
+        c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve({
+          id: neueMedienId(),
+          typ: 'foto',
+          dataUrl: c.toDataURL('image/jpeg', 0.8),
+          breite: c.width,
+          hoehe: c.height,
+          beschreibung: '',
+          transkription: ''
+        });
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+function dataUrlZuBlob(dataUrl) {
+  var teile = dataUrl.split(',');
+  var bin = atob(teile[1]);
+  var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {
+    type: 'image/jpeg'
+  });
+}
+function blobZuDataUrl(blob) {
+  return new Promise(function (resolve, reject) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      resolve(rd.result);
+    };
+    rd.onerror = reject;
+    rd.readAsDataURL(blob);
+  });
+}
+function storageFehler(r, d) {
+  var msg = d && (d.message || d.error) || 'HTTP ' + r.status;
+  if (/bucket not found/i.test(msg)) msg = 'Foto-Speicher ist noch nicht eingerichtet (supabase-setup.sql im Supabase SQL Editor ausführen)';
+  else if (r.status === 401 || r.status === 403 || /row-level security|unauthorized/i.test(msg)) msg = 'Keine Berechtigung für den Foto-Speicher (' + msg + ')';
+  return new Error(msg);
+}
+async function fotoHochladen(token, pfad, dataUrl) {
+  var r = await fetch(SB_URL + '/storage/v1/object/' + FOTO_BUCKET + '/' + pfad, {
+    method: 'POST',
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'image/jpeg',
+      'x-upsert': 'true'
+    },
+    body: dataUrlZuBlob(dataUrl)
+  });
+  if (!r.ok) throw storageFehler(r, await r.json().catch(function () {
+    return null;
+  }));
+  return pfad;
+}
+async function fotoLaden(token, pfad) {
+  var r = await fetch(SB_URL + '/storage/v1/object/authenticated/' + FOTO_BUCKET + '/' + pfad, {
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + token
+    }
+  });
+  if (!r.ok) throw storageFehler(r, await r.json().catch(function () {
+    return null;
+  }));
+  return blobZuDataUrl(await r.blob());
+}
+async function fotosLoeschen(token, pfade) {
+  pfade = (pfade || []).filter(Boolean);
+  if (!pfade.length) return;
+  try {
+    await fetch(SB_URL + '/storage/v1/object/' + FOTO_BUCKET, {
+      method: 'DELETE',
+      headers: {
+        'apikey': SB_KEY,
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        prefixes: pfade
+      })
+    });
+  } catch (e) {
+    console.warn('Fotos löschen:', e);
+  }
+}
+// Medienliste eines Berichts lesen (neue Spalte "medien", ältere Spalte "medien_json")
+function medienAusBericht(b) {
+  var quellen = [b && b.medien, b && b.medien_json];
+  for (var q = 0; q < quellen.length; q++) {
+    var m = quellen[q];
+    if (typeof m === 'string') {
+      try {
+        m = JSON.parse(m);
+      } catch (e) {
+        m = null;
+      }
+    }
+    if (Array.isArray(m) && m.length) return m.map(function (x) {
+      return Object.assign({
+        id: neueMedienId()
+      }, x);
+    });
+  }
+  return [];
+}
+function fotoPfade(medien) {
+  return (medien || []).filter(function (m) {
+    return m.typ === 'foto' && m.pfad;
+  }).map(function (m) {
+    return m.pfad;
+  });
+}
+// Bilddaten zu gespeicherten Fotos nachladen (für Vorschau und PDF)
+async function medienMitBildern(token, medien) {
+  return Promise.all((medien || []).map(async function (m) {
+    if (m.typ !== 'foto' || m.dataUrl || !m.pfad) return m;
+    try {
+      return Object.assign({}, m, {
+        dataUrl: await fotoLaden(token, m.pfad)
+      });
+    } catch (e) {
+      console.warn('Foto laden:', m.pfad, e);
+      return m;
+    }
+  }));
+}
+// Neue Fotos hochladen; liefert die Liste für die Datenbank (ohne Bilddaten) und eventuelle Fehler
+async function medienHochladen(token, projektId, medien) {
+  var fehler = null;
+  var ergebnis = [];
+  for (var i = 0; i < (medien || []).length; i++) {
+    var m = medien[i];
+    var eintrag = {
+      id: m.id || neueMedienId(),
+      typ: m.typ,
+      pfad: m.pfad || null,
+      beschreibung: m.beschreibung || '',
+      transkription: m.transkription || '',
+      breite: m.breite || null,
+      hoehe: m.hoehe || null
+    };
+    if (m.typ === 'foto' && !m.pfad && m.dataUrl) {
+      try {
+        eintrag.pfad = await fotoHochladen(token, projektId + '/' + eintrag.id + '.jpg', m.dataUrl);
+      } catch (e) {
+        fehler = fehler || e;
+        continue; // nicht hochgeladenes Foto bleibt im Formular und wird beim nächsten Speichern erneut versucht
+      }
+    }
+    if (m.typ === 'foto' && !eintrag.pfad) continue;
+    ergebnis.push(eintrag);
+  }
+  return {
+    medien: ergebnis,
+    fehler: fehler
+  };
+}
+// Speichern mit Rückfall, falls die neuen Spalten noch fehlen (Setup nicht ausgeführt)
+function istFehlendeSpalte(e) {
+  return /could not find the '(medien|anhang_text)' column|column .*(medien|anhang_text).* does not exist|PGRST204/i.test(e && e.message || '');
+}
+
 const pad=n=>String(n).padStart(2,'0');
 const todayStr=()=>{const d=new Date();return pad(d.getDate())+'.'+pad(d.getMonth()+1)+'.'+d.getFullYear();};
 const mkForm=()=>({datum:todayStr(),arbeitszeit:'07:00 - 16:00 Uhr',temp7:'',temp12:'',temp16:'',tempMax:'',tempMin:'',niederschlag:'',luftbewegung:'',arbeitskraefte:{polier:'',werkpolier:'',vorarbeiter:'',maurer:'',zimmerer:'',betonbauer:'',helfer:'',maschinenpersonal:'',azubis:''},geraete:{raupen:0,bagger:0,kraene:0,kompressor:0,verdGeraete:0,lkw:0,betonstahl:0,beton:0},besuche:{polier:'',bauleiter:'',bauherr:''},besucheText:'',nachunternehmer:'',ausgefuehrteArbeiten:'',sonstiges:'',anhangText:'',medien:[]});
@@ -243,6 +437,7 @@ function App(){
   const editProjektRef=useRef(null);
   const chatEnd=useRef(null);
   const histRef=useRef([]);
+  const gespeicherteFotosRef=useRef({id:null,pfade:[]}); // Fotos des geladenen Berichts (zum Löschen entfernter Fotos)
 
   function handleLogin(tok,usr){setToken(tok);setUser(usr);localStorage.setItem('sb_token',tok);localStorage.setItem('sb_user',JSON.stringify(usr));}
   async function logout(){if(token)await sb.signOut(token);localStorage.clear();setToken(null);setUser(null);}
@@ -385,7 +580,7 @@ function App(){
           if(parsed.updates&&parsed.updates.ausgefuehrteArbeiten!=null)n.ausgefuehrteArbeiten=(f.ausgefuehrteArbeiten?f.ausgefuehrteArbeiten+'\n':'')+parsed.updates.ausgefuehrteArbeiten;
           if(parsed.updates&&parsed.updates.arbeitskraefte)n.arbeitskraefte={...f.arbeitskraefte,...parsed.updates.arbeitskraefte};
           if(parsed.updates&&parsed.updates.geraete)n.geraete={...f.geraete,...parsed.updates.geraete};
-          n.medien=[...(f.medien||[]),{typ:'sprache',dataUrl:null,beschreibung:'Aufnahme '+zt,transkription:transkription}];
+          n.medien=[...(f.medien||[]),{id:neueMedienId(),typ:'sprache',dataUrl:null,beschreibung:'Aufnahme '+zt,transkription:transkription}];
           return n;
         });
         setMsgs(m=>[...m,{role:'assistant',content:parsed.antwort+' · Transkription im Anhang gespeichert.'}]);
@@ -399,37 +594,78 @@ function App(){
     try{var stream=await navigator.mediaDevices.getUserMedia({audio:true});var mr=new MediaRecorder(stream);var chunks=[];
       mr.ondataavailable=e=>chunks.push(e.data);
       mr.onstop=async function(){stream.getTracks().forEach(t=>t.stop());var zt=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
-        setForm(f=>({...f,medien:[...(f.medien||[]),{typ:'sprache',dataUrl:null,beschreibung:'Aufnahme '+zt,transkription:''}]}));
+        setForm(f=>({...f,medien:[...(f.medien||[]),{id:neueMedienId(),typ:'sprache',dataUrl:null,beschreibung:'Aufnahme '+zt,transkription:''}]}));
         setMsgs(m=>[...m,{role:'assistant',content:'Aufnahme gespeichert ('+zt+'). Tippe was du gesagt hast:'}]);};
       mr.start();setRecorder(mr);setRecording(true);}catch(e){alert('Mikrofon: '+e.message);}
   }
   function stopRec(){if(recorder){if(recorder.stop)recorder.stop();setRecorder(null);}setRecording(false);}
 
+  // Fotos (Kamera oder Galerie) verkleinern und an den Bericht hängen; abgelegt werden sie beim Speichern
+  async function fotosHinzufuegen(dateien){
+    var liste=Array.from(dateien||[]);if(!liste.length)return;
+    var neu=[],fehler=[];
+    var zt=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    for(var i=0;i<liste.length;i++){
+      try{var m=await fotoVorbereiten(liste[i]);m.beschreibung='Foto '+zt;neu.push(m);}
+      catch(e){fehler.push((liste[i].name||'Datei')+': '+e.message);}
+    }
+    if(neu.length){
+      setForm(function(f){return {...f,medien:[...(f.medien||[]),...neu]};});
+      setMsgs(function(m){return [...m,{role:'assistant',content:neu.length+' Foto(s) hinzugefügt. Sie werden beim Speichern mit dem Bericht abgelegt (Formular → Fotos).'}];});
+    }
+    if(fehler.length)alert('Nicht übernommen:\n'+fehler.join('\n'));
+  }
+
   async function exportBericht(bestaetigen){
     if(!aktivProjekt||!token){alert('Kein Projekt gewählt');return;}
     var f=pruefeFehlend(form);
-    if(f.length>0&&!bestaetigen){setFehlend(f);alert('Fehlende Felder: '+f.join(', '));return;}
+    setFehlend(f); // Entwurf wird trotz fehlender Angaben gespeichert (Hinweis in der Meldung)
     setSaveStatus('saving');
     try{
-      var berichtData={projekt_id:(berichtEditId&&editProjektRef.current)||aktivProjekt.id,blatt_nr:blattNr,datum:form.datum?form.datum.split('.').reverse().join('-'):new Date().toISOString().split('T')[0],arbeitszeit:form.arbeitszeit,temp_7h:form.temp7,temp_12h:form.temp12,temp_16h:form.temp16,temp_max:form.tempMax,temp_min:form.tempMin,niederschlag:form.niederschlag,luftbewegung:form.luftbewegung,ak_polier:form.arbeitskraefte.polier,ak_werkpolier:form.arbeitskraefte.werkpolier,ak_vorarbeiter:form.arbeitskraefte.vorarbeiter,ak_maurer:form.arbeitskraefte.maurer,ak_zimmerer:form.arbeitskraefte.zimmerer,ak_betonbauer:form.arbeitskraefte.betonbauer,ak_helfer:form.arbeitskraefte.helfer,ak_maschinenpersonal:form.arbeitskraefte.maschinenpersonal,ak_azubis:form.arbeitskraefte.azubis,g_raupen:(parseInt(form.geraete.raupen)||0)>0,g_raupen_anzahl:parseInt(form.geraete.raupen)||0,g_bagger:(parseInt(form.geraete.bagger)||0)>0,g_bagger_anzahl:parseInt(form.geraete.bagger)||0,g_kraene:(parseInt(form.geraete.kraene)||0)>0,g_kraene_anzahl:parseInt(form.geraete.kraene)||0,g_kompressor:(parseInt(form.geraete.kompressor)||0)>0,g_kompressor_anzahl:parseInt(form.geraete.kompressor)||0,g_verd_geraete:(parseInt(form.geraete.verdGeraete)||0)>0,g_verd_geraete_anzahl:parseInt(form.geraete.verdGeraete)||0,g_lkw:(parseInt(form.geraete.lkw)||0)>0,g_lkw_anzahl:parseInt(form.geraete.lkw)||0,g_betonstahl:(parseInt(form.geraete.betonstahl)||0)>0,g_betonstahl_anzahl:parseInt(form.geraete.betonstahl)||0,g_beton:(parseInt(form.geraete.beton)||0)>0,g_beton_anzahl:parseInt(form.geraete.beton)||0,nachunternehmer:form.nachunternehmer,ausgefuehrte_arbeiten:form.ausgefuehrteArbeiten,sonstiges:form.sonstiges,besuche_text:form.besucheText,polier_name:form.besuche.polier,bauleiter_name:form.besuche.bauleiter,bauherr_name:form.besuche.bauherr,status:bestaetigen?'bestaetigt':'entwurf',fehlende_felder:f,
+      var projektIdF=(berichtEditId&&editProjektRef.current)||aktivProjekt.id;
+      var fotoTok=localStorage.getItem('mob_token')||token;
+      // Neue Fotos in den Foto-Speicher hochladen
+      var mh=await medienHochladen(fotoTok,projektIdF,form.medien||[]);
+      var pfadNachId={};mh.medien.forEach(function(m){if(m.pfad)pfadNachId[m.id]=m.pfad;});
+      setForm(function(f0){return {...f0,medien:(f0.medien||[]).map(function(m){return !m.pfad&&pfadNachId[m.id]?{...m,pfad:pfadNachId[m.id]}:m;})};});
+      var berichtData={projekt_id:projektIdF,blatt_nr:blattNr,datum:form.datum?form.datum.split('.').reverse().join('-'):new Date().toISOString().split('T')[0],arbeitszeit:form.arbeitszeit,temp_7h:form.temp7,temp_12h:form.temp12,temp_16h:form.temp16,temp_max:form.tempMax,temp_min:form.tempMin,niederschlag:form.niederschlag,luftbewegung:form.luftbewegung,ak_polier:form.arbeitskraefte.polier,ak_werkpolier:form.arbeitskraefte.werkpolier,ak_vorarbeiter:form.arbeitskraefte.vorarbeiter,ak_maurer:form.arbeitskraefte.maurer,ak_zimmerer:form.arbeitskraefte.zimmerer,ak_betonbauer:form.arbeitskraefte.betonbauer,ak_helfer:form.arbeitskraefte.helfer,ak_maschinenpersonal:form.arbeitskraefte.maschinenpersonal,ak_azubis:form.arbeitskraefte.azubis,g_raupen:(parseInt(form.geraete.raupen)||0)>0,g_raupen_anzahl:parseInt(form.geraete.raupen)||0,g_bagger:(parseInt(form.geraete.bagger)||0)>0,g_bagger_anzahl:parseInt(form.geraete.bagger)||0,g_kraene:(parseInt(form.geraete.kraene)||0)>0,g_kraene_anzahl:parseInt(form.geraete.kraene)||0,g_kompressor:(parseInt(form.geraete.kompressor)||0)>0,g_kompressor_anzahl:parseInt(form.geraete.kompressor)||0,g_verd_geraete:(parseInt(form.geraete.verdGeraete)||0)>0,g_verd_geraete_anzahl:parseInt(form.geraete.verdGeraete)||0,g_lkw:(parseInt(form.geraete.lkw)||0)>0,g_lkw_anzahl:parseInt(form.geraete.lkw)||0,g_betonstahl:(parseInt(form.geraete.betonstahl)||0)>0,g_betonstahl_anzahl:parseInt(form.geraete.betonstahl)||0,g_beton:(parseInt(form.geraete.beton)||0)>0,g_beton_anzahl:parseInt(form.geraete.beton)||0,nachunternehmer:form.nachunternehmer,ausgefuehrte_arbeiten:form.ausgefuehrteArbeiten,sonstiges:form.sonstiges,besuche_text:form.besucheText,polier_name:form.besuche.polier,bauleiter_name:form.besuche.bauleiter,bauherr_name:form.besuche.bauherr,status:bestaetigen?'bestaetigt':'entwurf',fehlende_felder:f,
         anhang_text:form.anhangText||'',
-        medien_json:form.medien&&form.medien.length>0?JSON.stringify(form.medien.map(function(m){return{typ:m.typ,beschreibung:m.beschreibung||'',transkription:m.transkription||''};})):null
+        medien:mh.medien
       };
-      var saved;
-      if(berichtEditId){
-        saved=await sbUpdateBericht(token,berichtEditId,berichtData);
-      } else {
-        saved=await sb.insert('berichte',token,berichtData);
+      var speichern=function(daten){return berichtEditId?sbUpdateBericht(token,berichtEditId,daten):sb.insert('berichte',token,daten);};
+      var saved,setupFehlt=false;
+      try{saved=await speichern(berichtData);}
+      catch(e1){
+        if(!istFehlendeSpalte(e1))throw e1;
+        // Datenbank hat die Foto-Spalten noch nicht: Bericht trotzdem speichern
+        setupFehlt=true;
+        var ohneFotos={...berichtData};delete ohneFotos.medien;delete ohneFotos.anhang_text;
+        saved=await speichern(ohneFotos);
       }
       if(!saved||!saved.id)throw new Error('Supabase hat den Bericht nicht zurückgegeben (Rechte/RLS prüfen).');
-      if(bestaetigen){
+      // Aus dem Bericht entfernte Fotos auch im Foto-Speicher löschen
+      var neuePfade=fotoPfade(mh.medien);
+      var abgeschlossen=bestaetigen&&!mh.fehler;
+      if(!setupFehlt){
+        if(berichtEditId&&gespeicherteFotosRef.current.id===berichtEditId){
+          fotosLoeschen(fotoTok,gespeicherteFotosRef.current.pfade.filter(function(p){return neuePfade.indexOf(p)<0;}));
+        }
+        gespeicherteFotosRef.current=abgeschlossen?{id:null,pfade:[]}:{id:saved.id,pfade:neuePfade};
+      }
+      var anzahlFotos=(form.medien||[]).filter(function(m){return m.typ==='foto';}).length;
+      var fotoHinweis='';
+      if(setupFehlt&&anzahlFotos)fotoHinweis=' ACHTUNG: Fotos konnten nicht am Bericht abgelegt werden – die Datenbank ist dafür noch nicht eingerichtet (supabase-setup.sql ausführen).';
+      else if(mh.fehler)fotoHinweis=' ACHTUNG: '+(anzahlFotos-neuePfade.length)+' Foto(s) nicht hochgeladen: '+mh.fehler.message+'. Sie bleiben im Formular und werden beim nächsten Speichern erneut versucht.';
+      if(fotoHinweis)alert(fotoHinweis.trim());
+      if(abgeschlossen){
         editProjektRef.current=null;setBerichtEditId(null);ladeBlattNr(saved.projekt_id||aktivProjekt.id);
       } else {
+        // Entwurf (oder Fotos offen): weitere Speicherungen aktualisieren denselben Bericht
         editProjektRef.current=saved.projekt_id||berichtData.projekt_id;setBerichtEditId(saved.id);
       }
       setSaveStatus('ok');
-      setMsgs(m=>[...m,{role:'assistant',content:'Blatt '+blattNr+(bestaetigen?' bestätigt':' als Entwurf')+' gespeichert!'}]);
-      if(bestaetigen){setTimeout(function(){setForm(mkForm());setMsgs([]);histRef.current=[];},1500);}
+      setMsgs(m=>[...m,{role:'assistant',content:'Blatt '+blattNr+(bestaetigen?' bestätigt':' als Entwurf')+' gespeichert!'+(!bestaetigen&&f.length?' Noch offen: '+f.join(', ')+'.':'')+(anzahlFotos&&!fotoHinweis?' '+anzahlFotos+' Foto(s) abgelegt.':'')+fotoHinweis}]);
+      if(abgeschlossen){setTimeout(function(){setForm(mkForm());setMsgs([]);histRef.current=[];},1500);}
     }catch(e){
       setSaveStatus('error');console.error(e);
       var em=e&&e.message||String(e);
@@ -558,15 +794,7 @@ function App(){
       {/* Input Bar */}
       <div style={{padding:'8px 12px',background:'var(--rb-surface)',borderTop:'1px solid var(--rb-rule)',display:'flex',alignItems:'center',gap:8,paddingBottom:'max(8px,env(safe-area-inset-bottom))'}}>
         <label style={{width:44,height:44,background:'var(--rb-bg)',borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',fontSize:20,flexShrink:0}}>
-          📷<input type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={function(e){
-                if(!e.target.files[0])return;
-                var rd=new FileReader(),fn=e.target.files[0].name||'Foto';
-                rd.onload=function(ev){
-                  setForm(function(f){return {...f,medien:[...(f.medien||[]),{typ:'foto',dataUrl:ev.target.result,beschreibung:fn,transkription:''}]};});
-                  setMsgs(function(m){return [...m,{role:'assistant',content:'Foto gespeichert: '+fn+'. Erscheint im Anhang.'}];});
-                };
-                rd.readAsDataURL(e.target.files[0]);
-              }}/>
+          📷<input type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={function(e){fotosHinzufuegen(e.target.files);e.target.value='';}}/>
         </label>
         <button onClick={recording?stopRec:startRec}
           style={{width:44,height:44,borderRadius:22,border:'none',background:recording?'var(--rb-red)':'var(--rb-bg)',color:recording?'#fff':'var(--rb-ink2)',fontSize:20,cursor:'pointer',flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center'}}>
@@ -587,7 +815,7 @@ function App(){
   // ── Formular Tab (kompakt mobile) ─────────────────────────────────
   function FormTab(){
     var [section,setSection]=useState('wetter');
-    var sections=[['wetter','Wetter'],['ak','Arbeitskräfte'],['geraete','Geräte'],['arbeiten','Arbeiten'],['unterschriften','Unterschriften']];
+    var sections=[['wetter','Wetter'],['ak','Arbeitskräfte'],['geraete','Geräte'],['arbeiten','Arbeiten'],['fotos','Fotos'+((form.medien||[]).length?' ('+form.medien.length+')':'')],['unterschriften','Unterschriften']];
     var inp={width:'100%',padding:'11px 14px',border:'1.5px solid var(--rb-rule)',borderRadius:0,fontSize:15,fontFamily:'inherit',boxSizing:'border-box',background:'var(--rb-surface)'};
     var lb={fontSize:12,fontWeight:600,color:'var(--rb-muted)',textTransform:'uppercase',letterSpacing:.5,display:'block',marginBottom:4,marginTop:12};
     var AK=[['polier','Polier'],['werkpolier','Werkpolier'],['vorarbeiter','Vorarbeiter'],['maurer','Maurer'],['zimmerer','Zimmerer'],['betonbauer','Betonbauer'],['helfer','Helfer'],['maschinenpersonal','Masch.Pers.'],['azubis','Azubis']];
@@ -679,26 +907,45 @@ function App(){
           <label style={lb}>Sonstiges / Besondere Vorkommnisse</label>
           <textarea value={form.sonstiges} onChange={e=>setForm(f=>({...f,sonstiges:e.target.value}))}
             style={{...inp,height:70,resize:'vertical'}}/>
-          <label style={{...lb,marginTop:14}}>Anhang (Fotos und Transkriptionen)</label>
-          <textarea value={form.anhangText||''} onChange={e=>setForm(f=>({...f,anhangText:e.target.value}))}
-            style={{...inp,height:70,resize:'vertical'}} placeholder="Anmerkungen fuer den Anhang..."/>
-          {form.medien&&form.medien.length>0&&(
-            <div style={{marginTop:8}}>
-              <div style={{fontSize:11,fontWeight:600,color:'var(--rb-muted)',marginBottom:6}}>MEDIEN ({form.medien.length}):</div>
-              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
-                {form.medien.map(function(m,mi){return(
-                  <div key={mi} style={{position:'relative',borderRadius:0,overflow:'hidden',border:'1px solid var(--rb-rule)',width:72}}>
-                    {m.typ==='foto'&&m.dataUrl?<img src={m.dataUrl} style={{width:72,height:54,objectFit:'cover',display:'block'}}/>:<div style={{width:72,height:54,background:'var(--rb-soft)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:20}}>Mic</div>}
-                    <div style={{fontSize:9,padding:'2px 4px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:'var(--rb-ink2)'}}>{m.beschreibung||m.typ}</div>
-                    <button onClick={function(){var ki=mi;setForm(function(f){return {...f,medien:f.medien.filter(function(_,j){return j!==ki;})};});}} style={{position:'absolute',top:2,right:2,width:16,height:16,borderRadius:'50%',background:'rgba(204,0,0,.85)',color:'#fff',border:'none',fontSize:10,cursor:'pointer',padding:0,lineHeight:'16px',textAlign:'center'}}>x</button>
-                  </div>
-                );})}
-              </div>
-            </div>
-          )}
           <label style={lb}>Besuche</label>
           <textarea value={form.besucheText} onChange={e=>setForm(f=>({...f,besucheText:e.target.value}))}
             style={{...inp,height:60,resize:'vertical'}} placeholder="z.B. Architekt Hofmann"/>
+        </div>}
+        {section==='fotos'&&<div>
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:12}}>
+            <label style={{padding:'14px 8px',background:'var(--rb-red)',color:'#fff',textAlign:'center',fontWeight:700,fontSize:14,cursor:'pointer'}}>
+              📷 Foto aufnehmen
+              <input type="file" accept="image/*" capture="environment" style={{display:'none'}} onChange={function(e){fotosHinzufuegen(e.target.files);e.target.value='';}}/>
+            </label>
+            <label style={{padding:'14px 8px',background:'var(--rb-surface)',color:'var(--rb-ink)',border:'1.5px solid var(--rb-rule)',textAlign:'center',fontWeight:700,fontSize:14,cursor:'pointer'}}>
+              🖼 Aus Galerie
+              <input type="file" accept="image/*" multiple style={{display:'none'}} onChange={function(e){fotosHinzufuegen(e.target.files);e.target.value='';}}/>
+            </label>
+          </div>
+          <div style={{fontSize:12,color:'var(--rb-muted)',marginTop:8}}>Fotos werden beim Speichern (Entwurf oder Bestätigen) mit dem Bericht abgelegt und erscheinen im PDF-Anhang.</div>
+          {(form.medien||[]).length===0&&<div style={{textAlign:'center',padding:'30px 10px',color:'var(--rb-muted)',fontSize:14}}>Noch keine Fotos</div>}
+          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginTop:12}}>
+            {(form.medien||[]).map(function(m,mi){
+              var aendern=function(wert){setForm(function(f){return {...f,medien:f.medien.map(function(x,j){return (m.id?x.id===m.id:j===mi)?{...x,beschreibung:wert}:x;})};});};
+              return(
+              <div key={m.id||mi} className="medien-eintrag" style={{position:'relative',border:'1px solid var(--rb-rule)',background:'var(--rb-surface)',overflow:'hidden'}}>
+                {m.typ==='foto'?(m.dataUrl?<img src={m.dataUrl} alt={m.beschreibung||'Foto'} style={{width:'100%',height:110,objectFit:'cover',display:'block'}}/>
+                  :<div style={{height:110,display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,color:'var(--rb-muted)',background:'var(--rb-soft)'}}>Foto wird geladen…</div>)
+                  :<div style={{height:110,display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,padding:6,textAlign:'center',background:'var(--rb-soft)',color:'var(--rb-ink2)'}}>🎤 {m.transkription||'Sprachaufnahme'}</div>}
+                {m.typ==='foto'?<input value={m.beschreibung||''} placeholder="Beschreibung…" onChange={function(e){aendern(e.target.value);}}
+                  style={{width:'100%',boxSizing:'border-box',border:'none',borderTop:'1px solid var(--rb-rule)',padding:'7px 8px',fontSize:13,fontFamily:'inherit',background:'var(--rb-surface)'}}/>
+                  :<div style={{fontSize:12,padding:'7px 8px',color:'var(--rb-ink2)'}}>{m.beschreibung||m.typ}</div>}
+                {m.typ==='foto'&&<span style={{position:'absolute',top:4,left:4,fontSize:10,fontWeight:700,padding:'1px 5px',background:m.pfad?'rgba(46,125,50,.9)':'rgba(0,0,0,.6)',color:'#fff'}}>{m.pfad?'✓ abgelegt':'neu'}</span>}
+                <button aria-label="Entfernen" onClick={function(){
+                    if(m.pfad&&!window.confirm('Foto aus dem Bericht entfernen? Es wird beim nächsten Speichern endgültig gelöscht.'))return;
+                    setForm(function(f){return {...f,medien:f.medien.filter(function(x,j){return m.id?x.id!==m.id:j!==mi;})};});
+                  }} style={{position:'absolute',top:4,right:4,width:26,height:26,borderRadius:'50%',background:'rgba(204,0,0,.9)',color:'#fff',border:'none',fontSize:14,cursor:'pointer',padding:0,lineHeight:'26px',textAlign:'center'}}>✕</button>
+              </div>);
+            })}
+          </div>
+          <label style={{...lb,marginTop:16}}>Anmerkungen zum Anhang</label>
+          <textarea value={form.anhangText||''} onChange={e=>setForm(f=>({...f,anhangText:e.target.value}))}
+            style={{...inp,height:70,resize:'vertical'}} placeholder="Anmerkungen fuer den Anhang..."/>
         </div>}
         {section==='unterschriften'&&<div>
           {[['polier','Polier *'],['bauleiter','Bauleiter *'],['bauherr','Bauherr']].map(k=>(
@@ -740,16 +987,24 @@ function App(){
       besucheText:b.besuche_text||'',nachunternehmer:b.nachunternehmer||'',
       ausgefuehrteArbeiten:b.ausgefuehrte_arbeiten||'',sonstiges:b.sonstiges||'',
       anhangText:b.anhang_text||'',
-      medien:b.medien_json?JSON.parse(b.medien_json):[]
+      medien:medienAusBericht(b)
     };
     editProjektRef.current=b.projekt_id;
     setBerichtEditId(b.id);
     setBlattNr(b.blatt_nr);
     var bp=projekte.find(function(p){return p.id===b.projekt_id;});
     if(bp&&(!aktivProjekt||aktivProjekt.id!==bp.id))setAktivProjekt(bp);
+    gespeicherteFotosRef.current={id:b.id,pfade:fotoPfade(f.medien)};
     setForm(f);
     setTab('form');
-    setMsgs(function(m){return [...m,{role:'assistant',content:'Bericht Blatt '+b.blatt_nr+' geladen.'}];});
+    setMsgs(function(m){return [...m,{role:'assistant',content:'Bericht Blatt '+b.blatt_nr+' geladen.'+(fotoPfade(f.medien).length?' '+fotoPfade(f.medien).length+' Foto(s) werden geladen…':'')}];});
+    // Bilder im Hintergrund nachladen
+    if(fotoPfade(f.medien).length){
+      medienMitBildern(localStorage.getItem('mob_token')||token,f.medien).then(function(geladen){
+        var nachId={};geladen.forEach(function(m){if(m.dataUrl)nachId[m.id]=m.dataUrl;});
+        setForm(function(cur){return {...cur,medien:(cur.medien||[]).map(function(m){return !m.dataUrl&&nachId[m.id]?{...m,dataUrl:nachId[m.id]}:m;})};});
+      });
+    }
   }
 
   async function berichtLoeschenM(id,blattNr){
@@ -757,7 +1012,13 @@ function App(){
     try{
       var aktToken=token;
       try{var refreshed=await sb.refresh();if(refreshed)aktToken=refreshed;}catch(e2){}
-      await sbDeleteBericht(aktToken,id);
+      var rd=await fetch(SB_URL+'/rest/v1/berichte?id=eq.'+id,{method:'DELETE',headers:{...sb._h(aktToken),'Prefer':'return=representation'}});
+      var geloescht=await rd.json().catch(function(){return null;});
+      if(!rd.ok)throw new Error(geloescht&&geloescht.message||'Loeschen fehlgeschlagen');
+      if(!Array.isArray(geloescht)||!geloescht.length)throw new Error('Bericht wurde nicht gelöscht (keine Berechtigung?)');
+      fotosLoeschen(aktToken,fotoPfade(medienAusBericht(geloescht[0])));
+      if(gespeicherteFotosRef.current.id===id)gespeicherteFotosRef.current={id:null,pfade:[]};
+      if(berichtEditId===id){editProjektRef.current=null;setBerichtEditId(null);setForm(mkForm());if(aktivProjekt)ladeBlattNr(aktivProjekt.id);}
       setArchivVersion(function(v){return v+1;});
       setMsgs(function(m){return [...m,{role:'assistant',content:'Bericht Blatt '+blattNr+' geloescht.'}];});
     }catch(e){
@@ -1055,8 +1316,11 @@ function App(){
     try{
       var aktTok=localStorage.getItem('mob_token')||token;
       try{var rt=await sb.refresh();if(rt)aktTok=rt;}catch{}
+      var fotoListe=[];
+      try{var alle=await sb.select('berichte',aktTok,'projekt_id=eq.'+p.id);alle.forEach(function(b){fotoListe=fotoListe.concat(fotoPfade(medienAusBericht(b)));});}catch(e3){}
       await sb.remove('berichte',aktTok,'projekt_id=eq.'+p.id);
       await sb.remove('projekte',aktTok,'id=eq.'+p.id);
+      fotosLoeschen(aktTok,fotoListe);
       await ladeProjekte();
       setAktivProjekt(null);
       setMsgs(m=>[...m,{role:'assistant',content:'Projekt "'+p.name+'" gelöscht.'}]);
@@ -1247,6 +1511,19 @@ function App(){
               {form.besucheText&&<div style={{fontSize:12,padding:'4px 0',borderBottom:'1px solid var(--rb-rule)'}}>{form.besucheText}</div>}
               <div style={{borderBottom:'1px solid var(--rb-rule)',minHeight:22}}/>
             </div>
+
+            {/* Fotos */}
+            {(form.medien||[]).some(function(m){return m.typ==='foto';})&&<div style={{marginBottom:12}}>
+              <div style={{background:'var(--rb-red)',color:'#fff',padding:'4px 8px',fontSize:11,fontWeight:700,marginBottom:6}}>ANHANG – FOTOS</div>
+              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+                {(form.medien||[]).filter(function(m){return m.typ==='foto';}).map(function(m,i){return(
+                  <div key={m.id||i} style={{breakInside:'avoid'}}>
+                    {m.dataUrl?<img src={m.dataUrl} alt={m.beschreibung||'Foto'} style={{width:'100%',display:'block'}}/>:<div style={{height:80,background:'var(--rb-soft)',fontSize:11,display:'flex',alignItems:'center',justifyContent:'center'}}>Foto wird geladen…</div>}
+                    <div style={{fontSize:10,marginTop:2}}>Foto {i+1}{m.beschreibung?': '+m.beschreibung:''}</div>
+                  </div>);})}
+              </div>
+              {form.anhangText&&<div style={{fontSize:11,marginTop:6}}>{form.anhangText}</div>}
+            </div>}
 
             {/* Unterschriften */}
             <div style={{display:'flex',justifyContent:'space-between',marginTop:20,paddingTop:12,borderTop:'1px solid var(--rb-rule)',fontSize:11}}>

@@ -304,6 +304,200 @@ const sb = {
   }
 };
 
+// ── Fotos (Supabase Storage) ─────────────────────────────────────
+// Fotos liegen im privaten Bucket "bautagebuch-fotos" unter <projekt_id>/<foto_id>.jpg.
+// Am Bericht steht nur die Liste (Spalte "medien"): {id, typ, pfad, beschreibung, transkription, breite, hoehe}.
+// Einrichtung: supabase-setup.sql einmalig im Supabase SQL Editor ausführen.
+const FOTO_BUCKET = 'bautagebuch-fotos';
+const FOTO_MAX_PX = 1600;
+function neueMedienId() {
+  return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+// Foto verkleinern (max. 1600 px, JPEG) – spart Datenvolumen auf der Baustelle
+function fotoVorbereiten(file) {
+  return new Promise(function (resolve, reject) {
+    var rd = new FileReader();
+    rd.onerror = function () {
+      reject(new Error('Datei konnte nicht gelesen werden'));
+    };
+    rd.onload = function () {
+      var img = new Image();
+      img.onerror = function () {
+        reject(new Error('Bildformat wird nicht unterstützt (bitte JPG oder PNG)'));
+      };
+      img.onload = function () {
+        var sc = Math.min(1, FOTO_MAX_PX / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * sc));
+        c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve({
+          id: neueMedienId(),
+          typ: 'foto',
+          dataUrl: c.toDataURL('image/jpeg', 0.8),
+          breite: c.width,
+          hoehe: c.height,
+          beschreibung: '',
+          transkription: ''
+        });
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+function dataUrlZuBlob(dataUrl) {
+  var teile = dataUrl.split(',');
+  var bin = atob(teile[1]);
+  var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {
+    type: 'image/jpeg'
+  });
+}
+function blobZuDataUrl(blob) {
+  return new Promise(function (resolve, reject) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      resolve(rd.result);
+    };
+    rd.onerror = reject;
+    rd.readAsDataURL(blob);
+  });
+}
+function storageFehler(r, d) {
+  var msg = d && (d.message || d.error) || 'HTTP ' + r.status;
+  if (/bucket not found/i.test(msg)) msg = 'Foto-Speicher ist noch nicht eingerichtet (supabase-setup.sql im Supabase SQL Editor ausführen)';
+  else if (r.status === 401 || r.status === 403 || /row-level security|unauthorized/i.test(msg)) msg = 'Keine Berechtigung für den Foto-Speicher (' + msg + ')';
+  return new Error(msg);
+}
+async function fotoHochladen(token, pfad, dataUrl) {
+  var r = await fetch(SB_URL + '/storage/v1/object/' + FOTO_BUCKET + '/' + pfad, {
+    method: 'POST',
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + token,
+      'Content-Type': 'image/jpeg',
+      'x-upsert': 'true'
+    },
+    body: dataUrlZuBlob(dataUrl)
+  });
+  if (!r.ok) throw storageFehler(r, await r.json().catch(function () {
+    return null;
+  }));
+  return pfad;
+}
+async function fotoLaden(token, pfad) {
+  var r = await fetch(SB_URL + '/storage/v1/object/authenticated/' + FOTO_BUCKET + '/' + pfad, {
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + token
+    }
+  });
+  if (!r.ok) throw storageFehler(r, await r.json().catch(function () {
+    return null;
+  }));
+  return blobZuDataUrl(await r.blob());
+}
+async function fotosLoeschen(token, pfade) {
+  pfade = (pfade || []).filter(Boolean);
+  if (!pfade.length) return;
+  try {
+    await fetch(SB_URL + '/storage/v1/object/' + FOTO_BUCKET, {
+      method: 'DELETE',
+      headers: {
+        'apikey': SB_KEY,
+        'Authorization': 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        prefixes: pfade
+      })
+    });
+  } catch (e) {
+    console.warn('Fotos löschen:', e);
+  }
+}
+// Medienliste eines Berichts lesen (neue Spalte "medien", ältere Spalte "medien_json")
+function medienAusBericht(b) {
+  var quellen = [b && b.medien, b && b.medien_json];
+  for (var q = 0; q < quellen.length; q++) {
+    var m = quellen[q];
+    if (typeof m === 'string') {
+      try {
+        m = JSON.parse(m);
+      } catch (e) {
+        m = null;
+      }
+    }
+    if (Array.isArray(m) && m.length) return m.map(function (x) {
+      return Object.assign({
+        id: neueMedienId()
+      }, x);
+    });
+  }
+  return [];
+}
+function fotoPfade(medien) {
+  return (medien || []).filter(function (m) {
+    return m.typ === 'foto' && m.pfad;
+  }).map(function (m) {
+    return m.pfad;
+  });
+}
+// Bilddaten zu gespeicherten Fotos nachladen (für Vorschau und PDF)
+async function medienMitBildern(token, medien) {
+  return Promise.all((medien || []).map(async function (m) {
+    if (m.typ !== 'foto' || m.dataUrl || !m.pfad) return m;
+    try {
+      return Object.assign({}, m, {
+        dataUrl: await fotoLaden(token, m.pfad)
+      });
+    } catch (e) {
+      console.warn('Foto laden:', m.pfad, e);
+      return m;
+    }
+  }));
+}
+// Neue Fotos hochladen; liefert die Liste für die Datenbank (ohne Bilddaten) und eventuelle Fehler
+async function medienHochladen(token, projektId, medien) {
+  var fehler = null;
+  var ergebnis = [];
+  for (var i = 0; i < (medien || []).length; i++) {
+    var m = medien[i];
+    var eintrag = {
+      id: m.id || neueMedienId(),
+      typ: m.typ,
+      pfad: m.pfad || null,
+      beschreibung: m.beschreibung || '',
+      transkription: m.transkription || '',
+      breite: m.breite || null,
+      hoehe: m.hoehe || null
+    };
+    if (m.typ === 'foto' && !m.pfad && m.dataUrl) {
+      try {
+        eintrag.pfad = await fotoHochladen(token, projektId + '/' + eintrag.id + '.jpg', m.dataUrl);
+      } catch (e) {
+        fehler = fehler || e;
+        continue; // nicht hochgeladenes Foto bleibt im Formular und wird beim nächsten Speichern erneut versucht
+      }
+    }
+    if (m.typ === 'foto' && !eintrag.pfad) continue;
+    ergebnis.push(eintrag);
+  }
+  return {
+    medien: ergebnis,
+    fehler: fehler
+  };
+}
+// Speichern mit Rückfall, falls die neuen Spalten noch fehlen (Setup nicht ausgeführt)
+function istFehlendeSpalte(e) {
+  return /could not find the '(medien|anhang_text)' column|column .*(medien|anhang_text).* does not exist|PGRST204/i.test(e && e.message || '');
+}
+
 // ── Helpers ──────────────────────────────────────────────────────
 const pad = n => String(n).padStart(2, '0');
 const todayStr = () => {
@@ -787,8 +981,18 @@ function buildPDFDoc(form, projektName, bauNr, blattNr) {
       // Foto einbetten
       if (m.typ === 'foto' && m.dataUrl) {
         try {
-          var imgW = 230,
-            imgH = 150;
+          // Seitenverhältnis beibehalten (max. 480 x 300 pt)
+          var imgW = 480,
+            imgH = 300;
+          var ip = m.breite && m.hoehe ? {
+            width: m.breite,
+            height: m.hoehe
+          } : doc.getImageProperties(m.dataUrl);
+          if (ip && ip.width && ip.height) {
+            var f = Math.min(480 / ip.width, 300 / ip.height);
+            imgW = ip.width * f;
+            imgH = ip.height * f;
+          }
           if (Y + imgH > 820) {
             doc.addPage();
             Y = 20;
@@ -1507,7 +1711,13 @@ function ProjektEinstellungen(_ref3) {
 // ── ZIP + PDF Download ────────────────────────────────────────────
 async function dlZip(entries, label) {
   var zip = new JSZip();
-  entries.forEach(function (b) {
+  var tok = localStorage.getItem('sb_token') || '';
+  var mitFotos = await Promise.all(entries.map(async function (b) {
+    return Object.assign({}, b, {
+      _medien: await medienMitBildern(tok, medienAusBericht(b))
+    });
+  }));
+  mitFotos.forEach(function (b) {
     var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}).replace(/\./g, '-') : '';
     var fn = 'Bautagebuch_' + b.projekt_name.replace(/\s+/g, '_') + '_Blatt' + String(b.blatt_nr).padStart(3, '0') + '_' + datum + '.pdf';
     var folder = zip.folder(b.projekt_name).folder(b.jahr || '2026').folder(b.kw || 'KW01');
@@ -1524,8 +1734,11 @@ async function dlZip(entries, label) {
   a.click();
   URL.revokeObjectURL(url);
 }
-function dlEinzelPDF(b) {
-  var doc = buildEinfachesPDF(b);
+async function dlEinzelPDF(b) {
+  var medien = await medienMitBildern(localStorage.getItem('sb_token') || '', medienAusBericht(b));
+  var doc = buildEinfachesPDF(Object.assign({}, b, {
+    _medien: medien
+  }));
   var datum = b.datum ? new Date(b.datum).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'}).replace(/\./g, '-') : '';
   doc.save('Bautagebuch_Blatt' + String(b.blatt_nr).padStart(3, '0') + '_' + datum + '.pdf');
 }
@@ -1570,7 +1783,9 @@ function buildEinfachesPDF(b) {
     besucheText: b.besuche_text || '',
     nachunternehmer: b.nachunternehmer || '',
     ausgefuehrteArbeiten: b.ausgefuehrte_arbeiten || '',
-    sonstiges: b.sonstiges || ''
+    sonstiges: b.sonstiges || '',
+    anhangText: b.anhang_text || '',
+    medien: b._medien || []
   };
   return buildPDFDoc(form, b.projekt_name || '', b.projekte ? b.projekte.bau_nr || '' : '', b.blatt_nr || 1);
 }
@@ -1650,6 +1865,12 @@ function App() {
     setBericht_edit_id = _useState56[1]; // null=new, id=editing existing
   // Projekt des gerade bearbeiteten Berichts (verhindert Verschieben in falsches Projekt)
   const editProjektRef = useRef(null);
+  // Fotos, die zum gerade bearbeiteten Bericht in der Datenbank stehen: {id: berichtId, pfade: [...]}
+  const gespeicherteFotosRef = useRef({
+    id: null,
+    pfade: []
+  });
+  const fotoInputRef = useRef(null);
   const _useState57 = useState([]),
     _useState58 = _slicedToArray(_useState57, 2),
     fehlend = _useState58[0],
@@ -2056,7 +2277,9 @@ function App() {
               if (u.temp7) n.temp7 = u.temp7;
               // Auch in medien speichern
               n.medien = (f.medien || []).concat([{
-                typ: 'sprache',
+                id: neueMedienId(),
+                id: neueMedienId(),
+              typ: 'sprache',
                 dataUrl: null,
                 beschreibung: 'Aufnahme ' + zeit,
                 transkription: transkription
@@ -2111,6 +2334,7 @@ function App() {
         setForm(function (f) {
           return Object.assign({}, f, {
             medien: (f.medien || []).concat([{
+              id: neueMedienId(),
               typ: 'sprache',
               dataUrl: null,
               beschreibung: 'Aufnahme ' + zeit,
@@ -2141,37 +2365,34 @@ function App() {
   }
 
   // Photo upload
-  async function uploadPhoto(file) {
+  async function uploadPhoto(dateien) {
+    var liste = Array.prototype.slice.call(dateien && dateien.length !== undefined ? dateien : [dateien]).filter(Boolean);
+    if (!liste.length) return;
+    var neu = [];
+    for (var i = 0; i < liste.length; i++) {
+      try {
+        var foto = await fotoVorbereiten(liste[i]);
+        foto.beschreibung = 'Foto ' + new Date().toLocaleTimeString('de-DE', {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        neu.push(foto);
+      } catch (e) {
+        alert((liste[i].name || 'Foto') + ': ' + e.message);
+      }
+    }
+    if (!neu.length) return;
+    setForm(function (f) {
+      return Object.assign({}, f, {
+        medien: (f.medien || []).concat(neu)
+      });
+    });
     setMsgs(function (m) {
       return m.concat([{
         role: 'assistant',
-        content: 'Foto wird geladen...'
+        content: (neu.length === 1 ? '1 Foto' : neu.length + ' Fotos') + ' hinzugefügt. Sie werden beim Speichern des Berichts mit abgelegt und erscheinen im PDF-Anhang. Beschreibung im Formular unter "Anhang" ergänzen.'
       }]);
     });
-    var reader = new FileReader();
-    reader.onload = function (e) {
-      var dataUrl = e.target.result;
-      var beschreibung = file.name || 'Foto ' + new Date().toLocaleTimeString('de-DE');
-      // Add to form.medien
-      setForm(function (f) {
-        var newMedien = (f.medien || []).concat([{
-          typ: 'foto',
-          dataUrl: dataUrl,
-          beschreibung: beschreibung,
-          transkription: ''
-        }]);
-        return Object.assign({}, f, {
-          medien: newMedien
-        });
-      });
-      setMsgs(function (m) {
-        return m.concat([{
-          role: 'assistant',
-          content: 'Foto gespeichert: ' + beschreibung + '. Es erscheint im Anhang des PDFs. Beschreibe kurz was zu sehen ist:'
-        }]);
-      });
-    };
-    reader.readAsDataURL(file);
   }
 
   // AI Chat
@@ -2297,9 +2518,31 @@ function App() {
       ausgefuehrteArbeiten: b.ausgefuehrte_arbeiten || '',
       sonstiges: b.sonstiges || '',
       anhangText: b.anhang_text || '',
-      medien: b.medien_json ? JSON.parse(b.medien_json) : []
+      medien: medienAusBericht(b)
     };
     editProjektRef.current = b.projekt_id;
+    gespeicherteFotosRef.current = {
+      id: b.id,
+      pfade: fotoPfade(f.medien)
+    };
+    // Gespeicherte Fotos im Hintergrund nachladen (Vorschau + PDF)
+    if (fotoPfade(f.medien).length) {
+      medienMitBildern(localStorage.getItem('sb_token') || token, f.medien).then(function (geladen) {
+        var bild = {};
+        geladen.forEach(function (m) {
+          if (m.dataUrl) bild[m.id] = m.dataUrl;
+        });
+        setForm(function (fo) {
+          return Object.assign({}, fo, {
+            medien: (fo.medien || []).map(function (m) {
+              return !m.dataUrl && bild[m.id] ? Object.assign({}, m, {
+                dataUrl: bild[m.id]
+              }) : m;
+            })
+          });
+        });
+      });
+    }
     setBericht_edit_id(b.id);
     setBlattNr(b.blatt_nr);
     // Zum Projekt des Berichts wechseln, damit er beim Speichern nicht verschoben wird
@@ -2327,7 +2570,30 @@ function App() {
         var refreshed = await sb.refresh();
         if (refreshed) aktToken = refreshed;
       } catch (e2) {}
-      await sbDeleteBericht(aktToken, id);
+      var delR = await fetch(SB_URL + '/rest/v1/berichte?id=eq.' + id, {
+        method: 'DELETE',
+        headers: Object.assign({}, sb._h(aktToken), {
+          'Prefer': 'return=representation'
+        })
+      });
+      var geloescht = await delR.json().catch(function () {
+        return null;
+      });
+      if (!delR.ok) throw new Error(geloescht && geloescht.message || 'Loeschen fehlgeschlagen');
+      if (!Array.isArray(geloescht) || !geloescht.length) throw new Error('Bericht wurde nicht gelöscht (keine Berechtigung?)');
+      // Fotos des Berichts mitlöschen
+      fotosLoeschen(aktToken, fotoPfade(medienAusBericht(geloescht[0])));
+      if (gespeicherteFotosRef.current.id === id) gespeicherteFotosRef.current = {
+        id: null,
+        pfade: []
+      };
+      if (bericht_edit_id === id) {
+        // Gerade bearbeiteter Bericht wurde gelöscht: Bearbeitung beenden, leeres Formular
+        editProjektRef.current = null;
+        setBericht_edit_id(null);
+        setForm(mkForm());
+        if (aktivProjekt) ladeBlattNr(aktivProjekt.id);
+      }
       ladeArchiv();
       setMsgs(function (m) {
         return m.concat([{
@@ -2345,7 +2611,7 @@ function App() {
       }
     }
   }
-  async function exportBericht(bestaetigen) {
+  async function exportBericht(bestaetigen, trotzFehlend) {
     if (!aktivProjekt || !token) {
       alert('Bitte zuerst ein Projekt wählen');
       return;
@@ -2359,14 +2625,30 @@ function App() {
 
     // Fehlende Felder prüfen
     var f = pruefeFehlend(form);
-    if (f.length > 0 && !bestaetigen) {
+    if (f.length > 0 && !bestaetigen && !trotzFehlend) {
       setFehlend(f);
       setZeigFehlend(true);
       setSaveStatus(null);
       return;
     }
     try {
-      // Bericht in Supabase speichern
+      // Neue Fotos in den Foto-Speicher hochladen (bereits gespeicherte werden übersprungen)
+      var fotoTok = localStorage.getItem('sb_token') || token;
+      var zielProjekt = bericht_edit_id && editProjektRef.current || aktivProjekt.id;
+      var mh = await medienHochladen(fotoTok, zielProjekt, form.medien);
+      var pfadById = {};
+      mh.medien.forEach(function (m) {
+        if (m.pfad) pfadById[m.id] = m.pfad;
+      });
+      setForm(function (fo) {
+        return Object.assign({}, fo, {
+          medien: (fo.medien || []).map(function (m) {
+            return !m.pfad && pfadById[m.id] ? Object.assign({}, m, {
+              pfad: pfadById[m.id]
+            }) : m;
+          })
+        });
+      });
       // Bericht in Supabase speichern
       var berichtData = {
         // Beim Bearbeiten im ursprünglichen Projekt bleiben
@@ -2417,24 +2699,59 @@ function App() {
         // erstellt_von handled by DB,
         // bestaetigt_von handled by DB,
         bestaetigt_am: bestaetigen ? new Date().toISOString() : null,
-        fehlende_felder: f
+        fehlende_felder: f,
+        anhang_text: form.anhangText || '',
+        medien: mh.medien
       };
-      var saved;
-      if (bericht_edit_id) {
-        // Update existing bericht (mit automatischem Token-Refresh)
-        saved = await sb.update('berichte', token, berichtData, 'id=eq.' + bericht_edit_id);
-      } else {
-        // Insert new bericht
-        saved = await sb.insert('berichte', token, berichtData);
+      var speichern = function (daten) {
+        return bericht_edit_id ? sb.update('berichte', token, daten, 'id=eq.' + bericht_edit_id) // Update existing bericht
+        : sb.insert('berichte', token, daten); // Insert new bericht
+      };
+      var saved,
+        setupFehlt = false;
+      try {
+        saved = await speichern(berichtData);
+      } catch (e1) {
+        if (!istFehlendeSpalte(e1)) throw e1;
+        // Datenbank hat die Foto-Spalten noch nicht: Bericht trotzdem speichern
+        setupFehlt = true;
+        var ohneFotos = Object.assign({}, berichtData);
+        delete ohneFotos.medien;
+        delete ohneFotos.anhang_text;
+        saved = await speichern(ohneFotos);
       }
       if (!saved || !saved.id) throw new Error('Supabase hat den Bericht nicht zurückgegeben (Rechte/RLS prüfen).');
+      // Aus dem Bericht entfernte Fotos auch im Foto-Speicher löschen
+      var neuePfade = fotoPfade(mh.medien);
+      if (!setupFehlt) {
+        if (bericht_edit_id && gespeicherteFotosRef.current.id === bericht_edit_id) {
+          fotosLoeschen(fotoTok, gespeicherteFotosRef.current.pfade.filter(function (p) {
+            return neuePfade.indexOf(p) < 0;
+          }));
+        }
+        gespeicherteFotosRef.current = bestaetigen && !mh.fehler ? {
+          id: null,
+          pfade: []
+        } : {
+          id: saved.id,
+          pfade: neuePfade
+        };
+      }
+      var anzahlFotos = (form.medien || []).filter(function (m) {
+        return m.typ === 'foto';
+      }).length;
+      var fotoHinweis = '';
+      if (setupFehlt && anzahlFotos) fotoHinweis = ' ACHTUNG: Fotos und Anhang konnten nicht am Bericht abgelegt werden – die Datenbank ist dafür noch nicht eingerichtet (supabase-setup.sql ausführen). Im PDF sind sie enthalten.';else if (mh.fehler) fotoHinweis = ' ACHTUNG: ' + (anzahlFotos - fotoPfade(mh.medien).length) + ' Foto(s) nicht hochgeladen: ' + mh.fehler.message + '. Sie bleiben im Formular und werden beim nächsten Speichern erneut versucht.';
+      if (fotoHinweis) alert(fotoHinweis.trim());
 
       // PDF generieren und herunterladen
       var doc = buildPDFDoc(form, aktivProjekt.name, aktivProjekt.bau_nr || '', blattNr);
       var fn = 'Bautagebuch_' + aktivProjekt.name.replace(/\s+/g, '-') + '_Blatt' + String(blattNr).padStart(3, '0') + '_' + form.datum.replace(/\./g, '-') + '.pdf';
       doc.save(fn);
 
-      if (bestaetigen) {
+      // Bei fehlgeschlagenem Foto-Upload offen lassen, damit die Fotos nicht verloren gehen
+      var abgeschlossen = bestaetigen && !mh.fehler;
+      if (abgeschlossen) {
         // Bericht abgeschlossen: Bearbeitung beenden, nächste freie Blatt-Nr. laden
         editProjektRef.current = null;
         setBericht_edit_id(null);
@@ -2448,12 +2765,12 @@ function App() {
       setMsgs(function (m) {
         return m.concat([{
           role: 'assistant',
-          content: 'Bericht Blatt ' + blattNr + ' gespeichert' + (bestaetigen ? ' und bestaetigt' : ' als Entwurf') + '!'
+          content: 'Bericht Blatt ' + blattNr + ' gespeichert' + (bestaetigen ? ' und bestaetigt' : ' als Entwurf') + '!' + (anzahlFotos && !fotoHinweis ? ' ' + anzahlFotos + ' Foto(s) abgelegt.' : '') + fotoHinweis
         }]);
       });
 
       // Wenn bestaetigt: neues leeres Formular
-      if (bestaetigen) {
+      if (abgeschlossen) {
         setTimeout(function () {
           setForm(mkForm());
           setMsgs([]);
@@ -2516,8 +2833,16 @@ function App() {
     if (!window.confirm('Projekt "' + projekt.name + '" und ALLE zugehörigen Berichte dauerhaft löschen?\n\nDiese Aktion kann NICHT rückgängig gemacht werden!')) return;
     if (!window.confirm('Wirklich endgültig löschen? Alle ' + projekt.name + ' Berichte gehen verloren.')) return;
     try {
+      // Fotopfade der Berichte merken (für das Mitlöschen der Fotos)
+      var projektFotos = [];
+      try {
+        (await sb.select('berichte', token, 'projekt_id=eq.' + projekt.id)).forEach(function (b) {
+          projektFotos = projektFotos.concat(fotoPfade(medienAusBericht(b)));
+        });
+      } catch (e3) {}
       // Erst alle Berichte löschen
       await sb.remove('berichte', token, 'projekt_id=eq.' + projekt.id);
+      fotosLoeschen(localStorage.getItem('sb_token') || token, projektFotos);
       // Dann Projekt löschen
       await sb.remove('projekte', token, 'id=eq.' + projekt.id);
       var d = await sb.select('projekte', token, 'order=erstellt_am.desc');
@@ -2680,7 +3005,7 @@ function App() {
     },
     onSave: function () {
       setZeigFehlend(false);
-      exportBericht(false);
+      exportBericht(false, true); // Entwurf trotz fehlender Angaben speichern
     }
   }), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -3042,8 +3367,10 @@ function App() {
     style: {
       display: 'none'
     },
+    multiple: true,
     onChange: function (e) {
-      if (e.target.files[0]) uploadPhoto(e.target.files[0]);
+      uploadPhoto(e.target.files);
+      e.target.value = '';
     }
   })), /*#__PURE__*/React.createElement("button", {
     onClick: recording ? stopRecording : startRecording,
@@ -3485,85 +3812,176 @@ function App() {
       });
     },
     placeholder: "Zusaetzliche Anmerkungen fuer den Anhang..."
-  }), form.medien && form.medien.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("div", {
     style: {
-      marginTop: 10
+      marginTop: 12
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 10,
+      marginBottom: 8,
+      flexWrap: 'wrap'
     }
   }, /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 11,
       fontWeight: 600,
-      color: 'var(--rb-muted)',
-      marginBottom: 8
+      color: 'var(--rb-muted)'
     }
-  }, "MEDIEN (", form.medien.length, " Dateien):"), /*#__PURE__*/React.createElement("div", {
+  }, "FOTOS & MEDIEN (", (form.medien || []).length, ")"), /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    onClick: function () {
+      if (fotoInputRef.current) fotoInputRef.current.click();
+    },
+    style: {
+      ...C.btn('#1565C0'),
+      fontSize: 12,
+      padding: '6px 12px'
+    }
+  }, "+ Fotos hinzuf\xFCgen"), /*#__PURE__*/React.createElement("input", {
+    ref: fotoInputRef,
+    type: "file",
+    accept: "image/*",
+    multiple: true,
+    style: {
+      display: 'none'
+    },
+    onChange: function (e) {
+      uploadPhoto(e.target.files);
+      e.target.value = '';
+    }
+  }), /*#__PURE__*/React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: 'var(--rb-muted)'
+    }
+  }, "Fotos werden beim Speichern mit dem Bericht abgelegt und erscheinen im PDF-Anhang.")), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       flexWrap: 'wrap',
-      gap: 8
+      gap: 10
     }
-  }, form.medien.map(function (m, mi) {
+  }, (form.medien || []).map(function (m, mi) {
+    var aendern = function (feld, wert) {
+      setForm(function (f) {
+        return Object.assign({}, f, {
+          medien: f.medien.map(function (x, j) {
+            return (m.id ? x.id === m.id : j === mi) ? Object.assign({}, x, {
+              [feld]: wert
+            }) : x;
+          })
+        });
+      });
+    };
     return /*#__PURE__*/React.createElement("div", {
-      key: mi,
+      key: m.id || mi,
+      className: "medien-eintrag",
       style: {
         position: 'relative',
         border: '1.5px solid var(--rb-rule)',
-        borderRadius:0,
         overflow: 'hidden',
         background: 'var(--rb-surface2)',
-        width: 90
+        width: 160
       }
-    }, m.typ === 'foto' && m.dataUrl ? /*#__PURE__*/React.createElement("img", {
+    }, m.typ === 'foto' ? m.dataUrl ? /*#__PURE__*/React.createElement("img", {
       src: m.dataUrl,
+      alt: m.beschreibung || 'Foto',
+      title: "Gro\xDF anzeigen",
+      onClick: function () {
+        var w = window.open();
+        if (w) w.document.write('<title>' + (m.beschreibung || 'Foto') + '</title><img src="' + m.dataUrl + '" style="max-width:100%">');
+      },
       style: {
-        width: 90,
-        height: 68,
+        width: 160,
+        height: 115,
         objectFit: 'cover',
-        display: 'block'
+        display: 'block',
+        cursor: 'zoom-in'
       }
     }) : /*#__PURE__*/React.createElement("div", {
       style: {
-        width: 90,
-        height: 68,
+        width: 160,
+        height: 115,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        fontSize: 28,
+        fontSize: 12,
+        color: 'var(--rb-muted)',
         background: 'var(--rb-soft)'
       }
-    }, "Mic"), /*#__PURE__*/React.createElement("div", {
+    }, "Foto wird geladen\u2026") : /*#__PURE__*/React.createElement("div", {
       style: {
-        padding: '3px 6px',
+        width: 160,
+        height: 115,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: 22,
+        background: 'var(--rb-soft)'
+      }
+    }, "Mic"), m.typ === 'foto' ? /*#__PURE__*/React.createElement("input", {
+      value: m.beschreibung || '',
+      placeholder: "Beschreibung\u2026",
+      onChange: function (e) {
+        aendern('beschreibung', e.target.value);
+      },
+      style: {
+        width: '100%',
+        boxSizing: 'border-box',
+        border: 'none',
+        borderTop: '1px solid var(--rb-rule)',
+        padding: '5px 6px',
+        fontSize: 11,
+        fontFamily: 'inherit',
+        background: 'var(--rb-surface)'
+      }
+    }) : /*#__PURE__*/React.createElement("div", {
+      style: {
+        padding: '5px 6px',
         fontSize: 10,
         color: 'var(--rb-ink2)',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap'
       }
-    }, m.beschreibung || m.typ), /*#__PURE__*/React.createElement("button", {
+    }, m.beschreibung || m.typ), m.typ === 'foto' && /*#__PURE__*/React.createElement("span", {
+      style: {
+        position: 'absolute',
+        top: 4,
+        left: 4,
+        fontSize: 9,
+        fontWeight: 700,
+        padding: '1px 5px',
+        background: m.pfad ? 'rgba(46,125,50,.9)' : 'rgba(0,0,0,.6)',
+        color: '#fff'
+      }
+    }, m.pfad ? '\u2713 abgelegt' : 'neu'), /*#__PURE__*/React.createElement("button", {
+      title: "Entfernen",
       onClick: function () {
-        var ki = mi;
+        if (m.pfad && !window.confirm('Foto aus dem Bericht entfernen? Es wird beim nächsten Speichern endgültig gelöscht.')) return;
         setForm(function (f) {
           return Object.assign({}, f, {
-            medien: f.medien.filter(function (_, j) {
-              return j !== ki;
+            medien: f.medien.filter(function (x, j) {
+              return m.id ? x.id !== m.id : j !== mi;
             })
           });
         });
       },
       style: {
         position: 'absolute',
-        top: 3,
-        right: 3,
-        width: 18,
-        height: 18,
+        top: 4,
+        right: 4,
+        width: 20,
+        height: 20,
         borderRadius: '50%',
         background: 'rgba(204,0,0,.85)',
         color: '#fff',
         border: 'none',
-        fontSize: 11,
+        fontSize: 12,
         cursor: 'pointer',
-        lineHeight: '18px',
+        lineHeight: '20px',
         textAlign: 'center',
         padding: 0
       }
