@@ -1,0 +1,41 @@
+# Bewehrungsabnahme
+
+Abnahme der verlegten Bewehrung je Bauteil bzw. Betonierabschnitt. Die Pläne kommen direkt aus dem Tool
+**Stahllisten**: Projekte, Bewehrungspläne mit Index und Planstand sowie die Stahlmengen werden dort gelesen,
+hier aber nie geändert.
+
+## Pläne
+- Alle Bewehrungspläne des gewählten Stahllisten-Projekts, gruppiert nach Ebene (Gründung, UG, EG …), mit
+  Index, Planstand (Vorabzug lila), Inhalt, Bereich und Stahl in t laut gültigen Stahllisten.
+- **Plan** öffnet das Plan-PDF aus den Stahllisten (Link 1 Stunde gültig) – auf der Baustelle am Handy/Tablet.
+- Status je Plan: nicht abgenommen · Abnahme läuft · freigegeben · Auflagen offen · Nachabnahme nötig ·
+  **neuer Index seit Abnahme** (in den Stahllisten liegt ein höherer Index oder die Freigabe nach einem Vorabzug).
+- Mehrere Pläne ankreuzen (oder „alle wählen“ je Ebene) → **Gemeinsam abnehmen**: ein Protokoll für den ganzen
+  Betonierabschnitt.
+
+## Abnahme
+- Datum, Uhrzeit, Bauteil/Abschnitt, Ebene, Achsen, wer abnimmt, geplante Betonage.
+- Pläne mit dem Index **zum Zeitpunkt der Abnahme** (wird festgehalten). Ändert sich der Plan später, zeigt das
+  Tool den Unterschied an.
+- **Prüfhilfe**: Stahl je Sorte (Ø, Matten), Unterstützungskörbe (Stück, lfm) und Dübelleisten der gewählten Pläne
+  aus den Stahllisten.
+- Teilnehmer (werden von der letzten Abnahme vorgeschlagen).
+- 13 Prüfpunkte (Plan/Index, Stabstahl, Matten, Stöße/Verankerung, Betondeckung/Abstandhalter, Körbe, Bügel/
+  Dübelleisten, Anschlussbewehrung, Einbauteile, Arbeitsfugen, Biegeformen, Lagestabilität, Sauberkeit) je
+  i. O. / Mangel / entfällt mit Bemerkung. „Mangel“ legt automatisch einen Mangel an.
+- Mängel mit Ort, Zuständigkeit, Frist, Fotos und „erledigt“.
+- Übersichtsfotos (am Handy direkt die Kamera, verkleinert auf 2000 px).
+- Ergebnis: offen (Entwurf) · freigegeben · mit Auflagen · nicht freigegeben. „Freigegeben“ geht nur ohne offene Mängel.
+- Unterschriften Bauleitung/Polier und Abnehmer direkt auf dem Gerät.
+- **Protokoll drucken**: Protokoll mit Plänen, Teilnehmern, Prüfpunkten, Mängeln, Ergebnis, Unterschriften und
+  Fotos – im Browser als PDF speichern.
+
+## Offene Mängel
+Alle offenen Mängel des Projekts nach Frist, überfällige rot, mit Knopf „Erledigt“.
+
+## Datenbank und Zugriff
+- Tabelle `ba_abnahmen` und privater Bucket `bewehrungsabnahme` im Supabase-Projekt riedel-stahllisten
+  (`supabase-setup.sql`, einmalig von einem Admin auszuführen – das Tool zeigt das SQL an, solange die Tabelle fehlt).
+- Zugriff auf die Abnahmen: wer für die Riedel-Tools freigeschaltet ist (`tools_berechtigt()`).
+- Die Pläne werden aus `stahl_objekte` und dem Bucket `stahllisten` gelesen. Dafür muss die Person zusätzlich in
+  den Stahllisten freigeschaltet sein (`stahl_zugang`); sonst zeigt das Tool einen Hinweis.
