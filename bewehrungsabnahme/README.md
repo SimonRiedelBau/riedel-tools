@@ -30,6 +30,14 @@ hier aber nie geändert.
   rot offen, grün erledigt. Gespeichert wird Plan, Index, Seite und Lage relativ zur Planseite – ist der Plan
   inzwischen auf neuerem Index, weist das Tool darauf hin. Im Reiter „Offene Mängel“ zeigt „Im Plan“ alle offenen
   Mängel dieses Plans (Nummer = Blatt-Nr..Mangel-Nr.).
+- **Blitzschutzpläne** (Reiter „Blitzschutz“): PDF-Pläne werden direkt im Tool hochgeladen (mehrere auf einmal,
+  bis 50 MB je Datei). Plan-Nr., Index, Planstand, Inhalt und Ebene werden aus dem Dateinamen vorgeschlagen und
+  sind änderbar. „Neuer Index“ lädt eine neue Fassung hoch, die alte bleibt als frühere Version gespeichert;
+  Abnahmen gegen den alten Index zeigen dann „neuer Index seit Abnahme“. Blitzschutzpläne lassen sich allein oder
+  zusammen mit Bewehrungsplänen abnehmen. Ist ein Blitzschutzplan in der Abnahme, kommt der Prüfpunkt
+  „Blitzschutz / Fundamenterder“ dazu. Mängel lassen sich auch im Blitzschutzplan verorten; im PDF stehen sie mit
+  dem Vermerk „Blitzschutz“. Gespeichert in der Tabelle `ba_plaene`, Dateien im Bucket `bewehrungsabnahme`
+  unter `<Projekt>/blitzschutz/`.
 - Übersichtsfotos und Mängelfotos: „Kamera“ (direkt aufnehmen) oder „Galerie“ (vorhandene Bilder auswählen), verkleinert auf 2000 px.
 - Ergebnis: offen (Entwurf) · freigegeben · mit Auflagen · nicht freigegeben. „Freigegeben“ geht nur ohne offene Mängel.
 - Unterschriften Bauleitung/Polier und Abnehmer direkt auf dem Gerät.
@@ -45,7 +53,7 @@ hier aber nie geändert.
 Alle offenen Mängel des Projekts nach Frist, überfällige rot, mit Knopf „Erledigt“.
 
 ## Datenbank und Zugriff
-- Tabelle `ba_abnahmen` und privater Bucket `bewehrungsabnahme` im Supabase-Projekt riedel-stahllisten
+- Tabellen `ba_abnahmen` und `ba_plaene` (Blitzschutzpläne) und privater Bucket `bewehrungsabnahme` im Supabase-Projekt riedel-stahllisten
   (`supabase-setup.sql`, einmalig von einem Admin auszuführen – das Tool zeigt das SQL an, solange die Tabelle fehlt).
 - Zugriff auf die Abnahmen: wer für die Riedel-Tools freigeschaltet ist (`tools_berechtigt()`).
 - Die Pläne werden aus `stahl_objekte` und dem Bucket `stahllisten` gelesen. Dafür muss die Person zusätzlich in

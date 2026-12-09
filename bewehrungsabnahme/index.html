@@ -77,6 +77,9 @@ tr.selr td{background:#FFF4D6}
 .tag{display:inline-block;font:600 12px var(--sans);padding:0 6px;margin-left:4px;vertical-align:1px;border:1px solid currentColor}
 .tag.vorab{color:var(--vorab)}
 .tag.frei{color:var(--ok)}
+.tag.bs{color:#B26A00}
+.bsrow{border:1px solid var(--line);background:var(--panel);padding:12px;margin-bottom:10px}
+.bsrow .fn{font-size:13px;color:var(--mute);margin-bottom:8px;word-break:break-all}
 .warn{list-style:none;padding:0;margin:0}
 .warn li{padding:8px 0 8px 22px;border-bottom:1px solid var(--line);position:relative;font-size:15px}
 .warn li::before{content:"";position:absolute;left:2px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--red)}
@@ -165,11 +168,13 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <nav class="tabs" role="tablist" id="tabs">
     <button role="tab" data-v="plaene" aria-selected="true">Pläne<span id="nPl"></span></button>
     <button role="tab" data-v="abnahmen" aria-selected="false">Abnahmen<span id="nAb"></span></button>
+    <button role="tab" data-v="blitz" aria-selected="false">Blitzschutz<span id="nBs"></span></button>
     <button role="tab" data-v="maengel" aria-selected="false">Offene Mängel<span id="nMg"></span></button>
   </nav>
   <div id="modeBanner" class="banner" hidden></div>
   <section id="v-plaene"></section>
   <section id="v-abnahmen" hidden></section>
+  <section id="v-blitz" hidden></section>
   <section id="v-maengel" hidden></section>
 </div>
 
@@ -186,7 +191,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
       <label>Geplante Betonage<input type="date" id="a_beton"></label>
     </div></fieldset>
 
-    <fieldset><legend>Pläne aus der Stahlliste</legend>
+    <fieldset><legend>Pläne (Bewehrung aus der Stahlliste, Blitzschutz)</legend>
       <div id="aPlans"></div>
       <div class="row" style="margin-top:10px"><select id="aPlanAdd" style="flex:1;min-width:220px" aria-label="Plan hinzufügen"></select><button type="button" class="btn ghost sm" id="aPlanAddBtn">+ Plan</button></div>
       <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Prüfhilfe: Stahl laut Stahlliste</summary><div id="aPruefhilfe" class="scroll" style="margin-top:8px"></div></details>
@@ -233,6 +238,8 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 </form></dialog>
 
 <dialog id="dlgP"><div class="dh"><h2 style="margin:0;font-size:22px" id="pT">Plan</h2><select id="pPlan" aria-label="Plan"></select><select id="pPage" aria-label="Seite" hidden></select><span style="flex:1"></span><div class="row" style="gap:6px"><button type="button" class="btn ghost sm" data-pz="0.67" aria-label="Verkleinern">−</button><button type="button" class="btn ghost sm" data-pz="1.5" aria-label="Vergrößern">+</button><button type="button" class="btn ghost sm" data-pz="fit">Ganzer Plan</button><button type="button" class="btn sm" data-close>Schließen</button></div></div><div class="phint" id="pHint"></div><div class="pstage" id="pStage"></div></dialog>
+<dialog id="dlgB"><form id="fB" novalidate><div class="dh"><h2 style="margin:0" id="bT">Blitzschutzpläne</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div><div class="db"><p class="note" id="bNote" style="margin:0 0 12px"></p><div id="bRows"></div></div>
+  <div class="df"><button type="button" class="btn red" id="bDel" hidden>Plan löschen</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn" id="bSave">Speichern</button></div></form></dialog>
 <dialog id="dlgZ"><div class="dh"><h2 style="margin:0" id="zT">Foto</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div><div class="db"><img id="zImg" class="zoom" alt="Foto"></div></dialog>
 
 <script>
@@ -249,9 +256,9 @@ const errMsg=e=>(e&&(e.message||e.error_description||e.code))||String(e);
 const nsort=(a,b)=>String(a).localeCompare(String(b),'de',{numeric:true});
 
 let sb=null,isAdmin=false;
-const S={projects:[],pid:null,plans:[],lists:[],ab:[],view:'plaene',mode:'loading',filter:'alle',q:'',sel:new Set()};
+const S={projects:[],pid:null,plans:[],lists:[],bs:[],bsReady:true,ab:[],view:'plaene',mode:'loading',filter:'alle',q:'',sel:new Set()};
 const URLS={};
-const T_A='ba_abnahmen',BUCKET='bewehrungsabnahme',STAHL_T='stahl_objekte',STAHL_B='stahllisten';
+const T_A='ba_abnahmen',T_P='ba_plaene',BUCKET='bewehrungsabnahme',STAHL_T='stahl_objekte',STAHL_B='stahllisten';
 
 /* ---------- Plan-Hilfen (gleiche Regeln wie im Tool Stahllisten) ---------- */
 function parseCode(name){
@@ -275,10 +282,15 @@ const BT_NAME={A:'Mitte (Zugang)',B:'West',C:'Ost',D:'2. Bauabschnitt','Ü':'Üb
 const EBENEN=['Gründung','2.UG','1.UG','EG','1.OG','2.OG','3.OG','4.OG','5.OG','Dach','Außenanlagen','Sonstige'];
 const EBENE_CODE={BP:'Gründung',U2:'2.UG',U1:'1.UG','0':'EG',EG:'EG','1':'1.OG','2':'2.OG','3':'3.OG','4':'4.OG','5':'5.OG',D:'Dach',DA:'Dach'};
 const planLists=pl=>S.lists.filter(l=>l.planId===pl.id&&!l.ersetzt);
+const isBs=pl=>!!pl&&pl.art==='blitz';
+const planById=id=>S.plans.find(p=>p.id===id)||S.bs.find(p=>p.id===id);
 function ebeneOf(pl){
+  if(isBs(pl))return pl.ebene||ebeneFromText([pl.title,pl.nr,pl.fileName].join(' '));
   const man=planLists(pl).map(l=>l.ebene).find(Boolean);if(man)return man;
   const c=planCode(pl);if(c&&EBENE_CODE[c.ebene])return EBENE_CODE[c.ebene];
-  const t=[pl.title,pl.nr,pl.fileName].join(' ');
+  return ebeneFromText([pl.title,pl.nr,pl.fileName].join(' '));
+}
+function ebeneFromText(t){
   if(/gründung|fundament|bodenplatte|sohle/i.test(t))return 'Gründung';
   let m=t.match(/(\d)\.\s*UG\b/i);if(m)return m[1]+'.UG';if(/\bUG\b|untergeschoss/i.test(t))return '1.UG';
   if(/\bEG\b|erdgeschoss/i.test(t))return 'EG';
@@ -317,16 +329,19 @@ async function fetchStahl(pid){
 async function loadProject(quiet){
   if(!quiet){S.mode='loading';render()}const pid=S.pid;
   try{
-    const [rows,ra]=await Promise.all([fetchStahl(pid),sb.from(T_A).select('*').eq('projekt',pid)]);
+    const [rows,ra,rp]=await Promise.all([fetchStahl(pid),sb.from(T_A).select('*').eq('projekt',pid),sb.from(T_P).select('*').eq('projekt',pid)]);
     if(pid!==S.pid)return;
     S.plans=rows.filter(r=>r.art==='plan').map(r=>r.data);
     S.lists=rows.filter(r=>r.art==='liste').map(r=>r.data);
-    if(ra.error){const e=ra.error;if(e.code==='42P01'||e.code==='PGRST205'||/does not exist|could not find the table/i.test(e.message)){setupPanel();return}throw e}
+    if(ra.error){if(isMissing(ra.error)){setupPanel();return}throw ra.error}
+    if(rp.error){if(isMissing(rp.error)){S.bs=[];S.bsReady=false}else throw rp.error}
+    else{S.bsReady=true;S.bs=(rp.data||[]).map(r=>({...(r.daten||{}),id:r.id,art:'blitz',bucket:BUCKET,_mail:r.angelegt_mail}))}
     S.ab=(ra.data||[]).map(r=>({...(r.daten||{}),id:r.id,datum:r.datum,_mail:r.angelegt_mail,_geaendert:r.geaendert_am,_geaendertMail:r.geaendert_mail}));
     S.mode='db';banner('');render();
     signAll(S.ab.flatMap(fotoPaths)).then(render);
   }catch(e){banner('Daten konnten nicht geladen werden: '+esc(errMsg(e)));S.mode='error';render()}
 }
+const isMissing=e=>e.code==='42P01'||e.code==='PGRST205'||/does not exist|could not find the table/i.test(e.message||'');
 const fotoPaths=a=>[...(a.fotos||[]).map(f=>f.pfad),...(a.maengel||[]).flatMap(m=>(m.fotos||[]).map(f=>f.pfad))].filter(Boolean);
 async function signAll(paths){
   const need=[...new Set(paths.filter(x=>x&&!URLS[x]))];if(!need.length)return;
@@ -334,7 +349,7 @@ async function signAll(paths){
 }
 async function setupPanel(){
   S.mode='setup';render();const box=$('#v-plaene');
-  ['plaene','abnahmen','maengel'].forEach(v=>$('#v-'+v).hidden=v!=='plaene');
+  ['plaene','abnahmen','blitz','maengel'].forEach(v=>$('#v-'+v).hidden=v!=='plaene');
   if(!isAdmin){box.innerHTML='<div class="panel">Die Bewehrungsabnahme ist noch nicht eingerichtet. Ein Admin der Riedel-Tools muss die Tabelle einmalig in der Datenbank anlegen.</div>';return}
   let sql='';try{sql=await (await fetch('supabase-setup.sql',{cache:'no-cache'})).text()}catch(e){sql='-- supabase-setup.sql konnte nicht geladen werden. Datei im Repo unter bewehrungsabnahme/ öffnen.'}
   const ref=((window.RIEDEL_AUTH&&window.RIEDEL_AUTH.url||'').match(/^https:\/\/([^.]+)\.supabase\.co/)||[])[1]||'';
@@ -364,9 +379,9 @@ async function boot(){
 
 /* ---------- Plan-PDF öffnen (privater Bucket der Stahllisten, Link 1 h gültig) ---------- */
 async function openPlan(pl){
-  if(!pl||!pl.fileId){banner('Zu diesem Plan ist in den Stahllisten keine Datei abgelegt.');return}
+  if(!pl||!pl.fileId){banner('Zu diesem Plan ist keine Datei abgelegt.');return}
   const w=window.open('about:blank','_blank');
-  const {data,error}=await sb.storage.from(STAHL_B).createSignedUrl(pl.fileId,3600);
+  const {data,error}=await sb.storage.from(pl.bucket||STAHL_B).createSignedUrl(pl.fileId,3600);
   if(error){if(w)w.close();banner('Plan konnte nicht geöffnet werden: '+esc(errMsg(error)));return}
   if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl;
 }
@@ -374,7 +389,7 @@ async function openPlan(pl){
 /* ---------- Rendering ---------- */
 function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===S.view));
-  ['plaene','abnahmen','maengel'].forEach(v=>$('#v-'+v).hidden=v!==S.view);
+  ['plaene','abnahmen','blitz','maengel'].forEach(v=>$('#v-'+v).hidden=v!==S.view);
   const p=S.projects.find(x=>x.id===S.pid);
   if(p)$('#projLine').textContent=[p.nr&&'Projekt '+p.nr,p.kst&&'KST '+p.kst,'Pläne aus den Stahllisten, Abnahme je Bauteil mit Prüfpunkten, Mängeln, Fotos und Betonierfreigabe.'].filter(Boolean).join(' · ');
   if(S.mode==='setup')return;
@@ -383,8 +398,8 @@ function render(){
   $('#big').firstChild.textContent=S.plans.length?done+' / '+S.plans.length:'–';
   $('#bigSub').textContent='Pläne abgenommen';
   const mg=S.ab.flatMap(offeneMaengel).length;
-  $('#nPl').textContent=S.plans.length;$('#nAb').textContent=S.ab.length;$('#nMg').textContent=mg||'';
-  ({plaene:rPlaene,abnahmen:rAbnahmen,maengel:rMaengel})[S.view]();
+  $('#nPl').textContent=S.plans.length;$('#nAb').textContent=S.ab.length;$('#nMg').textContent=mg||'';$('#nBs').textContent=S.bs.length||'';
+  ({plaene:rPlaene,abnahmen:rAbnahmen,blitz:rBlitz,maengel:rMaengel})[S.view]();
 }
 const FILTERS=[['alle','Alle'],['offen','Nicht abgenommen'],['entwurf','Läuft'],['frei','Freigegeben'],['auflagen','Auflagen offen'],['nicht','Nachabnahme'],['neu','Neuer Index'],['vorab','Vorabzug']];
 function rPlaene(){
@@ -415,7 +430,7 @@ function rPlaene(){
       <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-plan="${esc(pl.id)}" ${pl.fileId?'':'disabled title="Keine Datei in den Stahllisten"'}>Plan</button> ${s.a?`<button class="btn ghost sm" data-open="${esc(s.a.id)}">Protokoll</button> `:''}<button class="btn sm" data-new="${esc(pl.id)}">${s.k==='offen'?'Abnehmen':'Neu'}</button></td></tr>`;
   }
   h+='</tbody></table></div></div>';
-  if(S.sel.size)h+=`<div class="selbar"><b>${S.sel.size} ${S.sel.size>1?'Pläne':'Plan'} gewählt</b><span style="flex:1"></span><button class="btn ghost sm" style="color:var(--bg)" id="selClr">Auswahl aufheben</button><button class="btn primary sm" id="selNew">Gemeinsam abnehmen</button></div>`;
+  h+=selBar();
   box.innerHTML=h;
   const qi=$('#q');qi.oninput=()=>{S.q=qi.value;const pos=qi.selectionStart;rPlaene();const n=$('#q');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
 }
@@ -446,6 +461,95 @@ function rMaengel(){
     <td style="text-align:right;white-space:nowrap">${m.loc?`<button class="btn ghost sm" data-mview="${esc(a.id)}|${esc(m.id)}">Im Plan</button> `:''}<button class="btn sm" data-erl="${esc(a.id)}|${esc(m.id)}">Erledigt</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
+/* ---------- Blitzschutzpläne (eigener Upload, Bucket bewehrungsabnahme, Tabelle ba_plaene) ---------- */
+// Plan = {id, art:'blitz', nr, idx, stand, title, ebene, fileId, fileName, size, am, versionen:[{idx,stand,fileId,fileName,am}]}
+const BS_MAX=50*1024*1024;
+function selBar(){return S.sel.size?`<div class="selbar"><b>${S.sel.size} ${S.sel.size>1?'Pläne':'Plan'} gewählt</b><span style="flex:1"></span><button class="btn ghost sm" style="color:var(--bg)" id="selClr">Auswahl aufheben</button><button class="btn primary sm" id="selNew">Gemeinsam abnehmen</button></div>`:''}
+function rBlitz(){
+  const box=$('#v-blitz');
+  if(!S.bsReady){box.innerHTML=`<div class="panel empty"><h3>Blitzschutzpläne noch nicht eingerichtet</h3><p>Für die Blitzschutzpläne braucht die Datenbank eine zusätzliche Tabelle. ${isAdmin?'Bitte das SQL der Bewehrungsabnahme einmal erneut im Supabase SQL Editor ausführen (es ändert an den vorhandenen Abnahmen nichts).':'Ein Admin der Riedel-Tools muss das SQL der Bewehrungsabnahme einmal erneut ausführen.'}</p>${isAdmin?'<button class="btn primary" type="button" id="bsSql">SQL kopieren</button> ':''}<button class="btn ghost" type="button" id="bsRetry">Erneut prüfen</button></div>`;return}
+  const up=`<label class="btn primary" style="cursor:pointer">+ Blitzschutzpläne hochladen<input type="file" accept="application/pdf,.pdf" multiple data-bsup="1" hidden></label>`;
+  let h=`<div class="tools"><span class="note" style="flex:1">Blitzschutz- und Erdungspläne werden hier hochgeladen (PDF). Sie lassen sich wie die Bewehrungspläne abnehmen – allein oder gemeinsam mit den Bewehrungsplänen eines Abschnitts – und Mängel lassen sich darin verorten.</span>${up}</div>`;
+  if(!S.bs.length){box.innerHTML=h+'<div class="panel empty"><h3>Noch keine Blitzschutzpläne</h3><p>PDF-Pläne hochladen. Plan-Nr., Index und Ebene werden aus dem Dateinamen vorgeschlagen und können vor dem Speichern angepasst werden.</p></div>';return}
+  const rows=S.bs.map(pl=>({pl,st:planStatus(pl),eb:ebeneOf(pl)})).sort((a,b)=>(EBENEN.indexOf(a.eb)-EBENEN.indexOf(b.eb))||nsort(a.pl.nr,b.pl.nr));
+  h+=`<div class="panel" style="padding:0 0 4px"><div class="scroll"><table class="stack"><thead><tr><th style="width:34px"></th><th>Plan</th><th>Inhalt</th><th>Abnahme</th><th></th></tr></thead><tbody>`;
+  let last=null;
+  for(const x of rows){
+    if(x.eb!==last){last=x.eb;const ids=rows.filter(r=>r.eb===x.eb).map(r=>r.pl.id);h+=`<tr class="grp"><td colspan="5"><span>${esc(x.eb)}</span> <button type="button" class="linkbtn" style="font:500 13px var(--sans);margin-left:8px" data-selgrp="${esc(ids.join(','))}">alle wählen</button></td></tr>`}
+    const pl=x.pl,s=x.st,on=S.sel.has(pl.id);
+    const abTxt=s.a?`<div class="sub">${esc(dDE(s.a.datum))}${s.a.bauteil?' · '+esc(s.a.bauteil):''}${s.ref&&s.k==='neu'?' · abgenommen Index '+esc(s.ref.idx||'–'):''}</div>`:'';
+    h+=`<tr class="${on?'selr':''}"><td class="c0"><input type="checkbox" data-sel="${esc(pl.id)}" ${on?'checked':''} aria-label="Plan ${esc(pl.nr)} wählen"></td>
+      <td><span class="pnr">${esc(pl.nr)}</span> <span class="sub">Index ${esc(pl.idx||'–')}</span>${standTag(pl.stand)}</td>
+      <td>${esc(pl.title||'')}<div class="sub">${esc(pl.fileName||'')}${(pl.versionen||[]).length?' · frühere Indizes: '+esc(pl.versionen.map(v=>v.idx||'–').join(', ')):''}</div></td>
+      <td><span class="st ${ST_CLASS[s.k]}">${esc(s.t)}</span>${abTxt}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" data-plan="${esc(pl.id)}">Plan</button> <button class="btn ghost sm" data-bsedit="${esc(pl.id)}">Bearbeiten</button> <label class="btn ghost sm" style="cursor:pointer" title="Neuen Index als PDF hochladen">Neuer Index<input type="file" accept="application/pdf,.pdf" data-bsidx="${esc(pl.id)}" hidden></label> ${s.a?`<button class="btn ghost sm" data-open="${esc(s.a.id)}">Protokoll</button> `:''}<button class="btn sm" data-new="${esc(pl.id)}">${s.k==='offen'?'Abnehmen':'Neu'}</button></td></tr>`;
+  }
+  box.innerHTML=h+'</tbody></table></div></div>'+selBar();
+}
+// Vorschlag aus dem Dateinamen, z. B. "BS-03_Index_B_Erdungsplan_Bodenplatte.pdf"
+function guessBs(name){
+  const base=String(name||'').replace(/\.pdf$/i,'').trim(),al=parseAlbus(name);
+  if(al)return{nr:al.nr,idx:al.idx,stand:al.stand||'F',title:al.title,ebene:ebeneFromText(base)};
+  let idx='',t=base;const m=base.match(/(?:^|[_\-\s.])(?:index|idx|ix)[_\-\s.]?([0-9]{1,2}|[a-z])(?=$|[_\-\s.])/i);
+  if(m){idx=m[1].toUpperCase();t=base.replace(m[0],' ')}
+  let parts=t.split(/_+/).map(x=>x.trim()).filter(Boolean);
+  if(parts.length<2){const w=t.trim().split(/\s+/);parts=/\d/.test(w[0])&&w.length>1?[w[0],w.slice(1).join(' ')]:[t.trim()]}
+  const nr=parts.shift().slice(0,40);
+  return{nr,idx,stand:/vorab/i.test(base)?'V':'F',title:parts.join(' ').replace(/\bvorab(zug)?\b/i,'').replace(/\s+/g,' ').trim(),ebene:ebeneFromText(base.replace(/[_.]+/g,' '))};
+}
+let B=null;
+function openBs(mode,items,id){
+  B={mode,items,id};
+  $('#bT').textContent=mode==='neu'?(items.length>1?items.length+' Blitzschutzpläne hochladen':'Blitzschutzplan hochladen'):mode==='idx'?'Neuer Index':'Blitzschutzplan bearbeiten';
+  $('#bNote').textContent=mode==='neu'?'Angaben aus dem Dateinamen vorgeschlagen – bitte prüfen.':mode==='idx'?'Der bisherige Index bleibt als frühere Version gespeichert. Abnahmen gegen den alten Index zeigen dann „neuer Index seit Abnahme“.':'';
+  $('#bDel').hidden=mode!=='edit';
+  $('#bRows').innerHTML=items.map((it,i)=>`<div class="bsrow">${it.file?`<div class="fn">${esc(it.file.name)} · ${fmt(it.file.size/1048576,1)} MB</div>`:''}<div class="fg">
+    <label>Plan-Nr.<input data-bf="${i}|nr" value="${esc(it.nr)}" required></label>
+    <label>Index<input data-bf="${i}|idx" value="${esc(it.idx)}"></label>
+    <label>Planstand<select data-bf="${i}|stand"><option value="F" ${it.stand!=='V'?'selected':''}>Freigabe</option><option value="V" ${it.stand==='V'?'selected':''}>Vorabzug</option></select></label>
+    <label>Ebene<select data-bf="${i}|ebene">${EBENEN.map(e=>`<option ${it.ebene===e?'selected':''}>${esc(e)}</option>`).join('')}</select></label>
+    <label class="wf">Inhalt<input data-bf="${i}|title" value="${esc(it.title)}" placeholder="z. B. Fundamenterder Bodenplatte"></label></div></div>`).join('');
+  $('#bSave').disabled=false;$('#bSave').textContent='Speichern';
+  if(!$('#dlgB').open)$('#dlgB').showModal();
+}
+async function saveBs(){
+  document.querySelectorAll('#bRows [data-bf]').forEach(i=>{const [n,f]=i.dataset.bf.split('|');B.items[+n][f]=i.value.trim()});
+  if(B.items.some(it=>!it.nr)){$('#bNote').textContent='Bitte bei jedem Plan eine Plan-Nr. angeben.';return}
+  const btn=$('#bSave');btn.disabled=true;
+  try{
+    for(const [i,it] of B.items.entries()){
+      btn.textContent=B.items.length>1?`Lädt ${i+1} / ${B.items.length} …`:'Speichert …';
+      let file={};
+      if(it.file){const path=`${S.pid}/blitzschutz/${uid()}.pdf`;const {error}=await sb.storage.from(BUCKET).upload(path,it.file,{contentType:'application/pdf',upsert:false});if(error)throw error;
+        file={fileId:path,fileName:it.file.name,size:it.file.size,am:new Date().toISOString()}}
+      const vals={nr:it.nr,idx:it.idx,stand:it.stand,title:it.title,ebene:it.ebene};
+      if(B.mode==='neu'){const {error}=await sb.from(T_P).insert({projekt:S.pid,daten:{...vals,...file,versionen:[]}});if(error)throw error}
+      else{const old=S.bs.find(p=>p.id===B.id);if(!old)throw new Error('Plan nicht mehr vorhanden');
+        const {id,art,bucket,...daten}=old;Object.keys(daten).filter(k=>k.startsWith('_')).forEach(k=>delete daten[k]);
+        if(B.mode==='idx')daten.versionen=[...(daten.versionen||[]),{idx:old.idx,stand:old.stand,fileId:old.fileId,fileName:old.fileName,am:old.am}];
+        const {error}=await sb.from(T_P).update({daten:{...daten,...vals,...file}}).eq('id',B.id);if(error)throw error}
+    }
+    $('#dlgB').close();B=null;await loadProject(true);
+  }catch(e){$('#bNote').textContent='Speichern fehlgeschlagen: '+errMsg(e);btn.disabled=false;btn.textContent='Speichern'}
+}
+async function delBs(){
+  const pl=S.bs.find(p=>p.id===B.id);if(!pl)return;
+  const used=S.ab.filter(a=>(a.plaene||[]).some(p=>p.planId===pl.id)).length;
+  if(!confirm(`Blitzschutzplan ${pl.nr} löschen?`+(used?`\n\nEr ist in ${used} Abnahme(n) eingetragen. Dort bleiben Plan-Nr. und Index als Text erhalten, der Plan und die Verortung der Mängel lassen sich dann aber nicht mehr öffnen.`:'')))return;
+  const {error}=await sb.from(T_P).delete().eq('id',pl.id);if(error){$('#bNote').textContent='Löschen fehlgeschlagen: '+errMsg(error);return}
+  const paths=[pl.fileId,...(pl.versionen||[]).map(v=>v.fileId)].filter(Boolean);if(paths.length)sb.storage.from(BUCKET).remove(paths).catch(()=>{});
+  S.sel.delete(pl.id);$('#dlgB').close();B=null;await loadProject(true);
+}
+function bsFiles(files,id){
+  const ok=[...files].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
+  const big=ok.filter(f=>f.size>BS_MAX);if(big.length){banner(esc(big.map(f=>f.name).join(', '))+': größer als 50 MB, bitte verkleinern.');}
+  const use=ok.filter(f=>f.size<=BS_MAX);if(!use.length){if(!big.length)banner('Bitte PDF-Dateien wählen.');return}
+  if(id){const pl=S.bs.find(p=>p.id===id);if(!pl)return;const g=guessBs(use[0].name);
+    const nx=g.idx&&g.idx!==pl.idx?g.idx:(/^\d+$/.test(pl.idx||'')?String(+pl.idx+1).padStart((pl.idx||'').length,'0'):/^[a-y]$/i.test(pl.idx||'')?String.fromCharCode(pl.idx.charCodeAt(0)+1):'');
+    openBs('idx',[{file:use[0],nr:pl.nr,idx:nx,stand:g.stand,title:pl.title||'',ebene:pl.ebene||ebeneOf(pl)}],id);return}
+  openBs('neu',use.map(f=>({file:f,...guessBs(f.name)})));
+}
+
 /* ---------- Abnahme-Dialog ---------- */
 const CHECKS=[
   ['plan','Ausführung nach gültigem Plan','Plan-Nr., Index und Planstand vor Ort geprüft'],
@@ -462,17 +566,19 @@ const CHECKS=[
   ['lage','Lagestabilität','Verrödelung fest, nichts verschiebt sich beim Betonieren'],
   ['sauber','Sauberkeit','Schalung gereinigt, kein Trennmittel/Schmutz/Eis an der Bewehrung']
 ];
+const BS_CHECK=['blitz','Blitzschutz / Fundamenterder','Erder, Anschlussfahnen, Verbindungsklemmen, Lage und Anzahl laut Blitzschutzplan'];
+const checksOf=a=>(a.plaene||[]).some(p=>p.art==='blitz')||((a.checks||{}).blitz||{}).st?[...CHECKS,BS_CHECK]:CHECKS;
 const ROLLEN=['Bauleitung','Polier','Prüfingenieur','Tragwerksplaner','Bauüberwachung','Bauherr','Eisenflechter / NU','Sonstige'];
 let E=null,editId=null,newUploads=[],removed=[],sig={};
 
 function newAbnahme(planIds){
-  const pls=planIds.map(id=>S.plans.find(p=>p.id===id)).filter(Boolean);
+  const pls=planIds.map(id=>planById(id)).filter(Boolean);
   const ebs=[...new Set(pls.map(ebeneOf))];
   const lastTeil=[...S.ab].sort((a,b)=>b.datum.localeCompare(a.datum))[0]?.teilnehmer;
   openDlg({datum:today(),zeit:new Date().toTimeString().slice(0,5),bauteil:pls.length===1?planTitle(pls[0]):'',ebene:ebs.length===1?ebs[0]:'',art:'Bauleitung (Eigenkontrolle)',
     plaene:pls.map(planRef),teilnehmer:(lastTeil||[{rolle:'Bauleitung',name:'',firma:'Riedel Bau'}]).map(t=>({...t})),checks:{},maengel:[],fotos:[],ergebnis:''},null);
 }
-const planRef=pl=>({planId:pl.id,nr:pl.nr,idx:pl.idx||'',stand:planStand(pl),title:planTitle(pl),kg:Math.round(planKg(pl)*10)/10});
+const planRef=pl=>({planId:pl.id,...(isBs(pl)?{art:'blitz'}:{}),nr:pl.nr,idx:pl.idx||'',stand:planStand(pl),title:planTitle(pl),kg:Math.round(planKg(pl)*10)/10});
 
 function openDlg(a,id){
   E=JSON.parse(JSON.stringify(a));editId=id;newUploads=[];removed=[];sig={1:a.sig1||'',2:a.sig2||''};
@@ -500,20 +606,22 @@ function dPlans(){
   const box=$('#aPlans');
   if(!E.plaene.length)box.innerHTML='<p class="note" style="margin:0">Noch kein Plan gewählt.</p>';
   else box.innerHTML=E.plaene.map((p,i)=>{
-    const pl=S.plans.find(x=>x.id===p.planId),cur=pl?{idx:pl.idx||'',stand:planStand(pl)}:null;
+    const pl=planById(p.planId),cur=pl?{idx:pl.idx||'',stand:planStand(pl)}:null;
     const neu=cur&&(idxNum(cur.idx)>idxNum(p.idx)||(cur.idx===p.idx&&p.stand==='V'&&cur.stand!=='V'));
-    return`<div class="pl"><div><span class="pnr">${esc(p.nr)}</span> <span class="sub">Index ${esc(p.idx||'–')}</span>${standTag(p.stand)} ${esc(p.title||'')}
-      ${!pl?'<div class="sub" style="color:var(--red)">Plan ist in den Stahllisten nicht mehr vorhanden.</div>':''}
-      ${neu?`<div class="sub" style="color:var(--red);font-weight:600">In den Stahllisten liegt inzwischen ${esc(STAND_NAME[cur.stand]||'')} Index ${esc(cur.idx||'–')} – Bewehrung neu prüfen.</div>`:''}
+    return`<div class="pl"><div>${p.art==='blitz'?'<span class="tag bs" style="margin:0 6px 0 0">Blitzschutz</span>':''}<span class="pnr">${esc(p.nr)}</span> <span class="sub">Index ${esc(p.idx||'–')}</span>${standTag(p.stand)} ${esc(p.title||'')}
+      ${!pl?`<div class="sub" style="color:var(--red)">${p.art==='blitz'?'Blitzschutzplan wurde im Tool gelöscht.':'Plan ist in den Stahllisten nicht mehr vorhanden.'}</div>`:''}
+      ${neu?`<div class="sub" style="color:var(--red);font-weight:600">${p.art==='blitz'?'Inzwischen liegt':'In den Stahllisten liegt inzwischen'} ${esc(STAND_NAME[cur.stand]||'')} Index ${esc(cur.idx||'–')} – Bewehrung neu prüfen.</div>`:''}
       ${p.stand==='V'&&!neu?'<div class="sub" style="color:var(--vorab)">Abnahme gegen Vorabzug.</div>':''}</div>
       <div class="row" style="gap:6px">${pl&&pl.fileId?`<button type="button" class="btn ghost sm" data-mplanv="${esc(pl.id)}">Mängel im Plan</button><button type="button" class="btn ghost sm" data-plan="${esc(pl.id)}">PDF</button>`:''}<button type="button" class="linkbtn" data-rmplan="${i}" style="font-size:14px">entfernen</button></div></div>`}).join('');
   const have=new Set(E.plaene.map(p=>p.planId));
   const rest=S.plans.filter(p=>!have.has(p.id)).sort((a,b)=>(EBENEN.indexOf(ebeneOf(a))-EBENEN.indexOf(ebeneOf(b)))||nsort(a.nr,b.nr));
-  $('#aPlanAdd').innerHTML='<option value="">Weiteren Plan aus der Stahlliste wählen …</option>'+rest.map(p=>`<option value="${esc(p.id)}">${esc(ebeneOf(p))} · ${esc(p.nr)} (Ix ${esc(p.idx||'–')}) ${esc(planTitle(p))}</option>`).join('');
-  dPruefhilfe();
+  const opt=p=>`<option value="${esc(p.id)}">${esc(ebeneOf(p))} · ${esc(p.nr)} (Ix ${esc(p.idx||'–')}) ${esc(planTitle(p))}</option>`;
+  const restBs=S.bs.filter(p=>!have.has(p.id)).sort((a,b)=>(EBENEN.indexOf(ebeneOf(a))-EBENEN.indexOf(ebeneOf(b)))||nsort(a.nr,b.nr));
+  $('#aPlanAdd').innerHTML='<option value="">Weiteren Plan wählen …</option>'+(rest.length?`<optgroup label="Bewehrung (Stahlliste)">${rest.map(opt).join('')}</optgroup>`:'')+(restBs.length?`<optgroup label="Blitzschutz">${restBs.map(opt).join('')}</optgroup>`:'');
+  dPruefhilfe();if(E.checks)dChecks();
 }
 function dPruefhilfe(){
-  const pls=E.plaene.map(p=>S.plans.find(x=>x.id===p.planId)).filter(Boolean);
+  const pls=E.plaene.map(p=>planById(p.planId)).filter(pl=>pl&&!isBs(pl));
   if(!pls.length){$('#aPruefhilfe').innerHTML='<p class="note">Keine Pläne gewählt.</p>';return}
   const cats={},koerbe={},dl={};
   pls.forEach(pl=>{planLists(pl).forEach(l=>{(l.items||[]).forEach(i=>{cats[i.cat]=(cats[i.cat]||0)+(+i.kg||0)});(l.lfm||[]).filter(x=>String(x.typ||'').trim()).forEach(x=>{const k=String(x.typ).trim(),r=koerbe[k]=koerbe[k]||{stk:0,m:0};r.stk+=+x.stk||0;r.m+=+x.m||0})});
@@ -535,7 +643,7 @@ function dTeil(){
     <button type="button" class="linkbtn" data-rmteil="${i}" style="font-size:14px;padding-bottom:12px">entfernen</button></div>`).join('')||'<p class="note" style="margin:0">Noch keine Teilnehmer.</p>';
 }
 function dChecks(){
-  $('#aChecks').innerHTML=CHECKS.map(([k,q,hint])=>{const c=E.checks[k]||{};return`<div class="chk"><div class="q">${esc(q)}<small>${esc(hint)}</small></div>
+  $('#aChecks').innerHTML=checksOf(E).map(([k,q,hint])=>{const c=E.checks[k]||{};return`<div class="chk"><div class="q">${esc(q)}<small>${esc(hint)}</small></div>
     <div class="seg" role="group" aria-label="${esc(q)}">${[['ok','i. O.'],['mangel','Mangel'],['na','entfällt']].map(([s,l])=>`<button type="button" data-ck="${k}" data-s="${s}" class="${c.st===s?'on':''}" aria-pressed="${c.st===s}">${l}</button>`).join('')}</div>
     <input class="bem" data-cb="${k}" placeholder="Bemerkung" value="${esc(c.bem||'')}" ${c.st==='mangel'||c.bem?'':'hidden'}></div>`}).join('');
 }
@@ -547,7 +655,7 @@ function dMaengel(){
     <label>Frist<input type="date" data-mf="${i}|frist" value="${esc(m.frist)}"></label>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);padding-top:22px"><input type="checkbox" data-mf="${i}|erledigt" ${m.erledigt?'checked':''}> erledigt${m.erledigtAm?' am '+esc(dDE(m.erledigtAm)):''}</label>
   </div><div class="photos">${(m.fotos||[]).map((f,j)=>phFig(f,`data-rmmf="${i}|${j}"`)).join('')}<label class="addph">📷 Kamera<input type="file" accept="image/*" capture="environment" multiple data-mfoto="${i}"></label><label class="addph">🖼 Galerie<input type="file" accept="image/*" multiple data-mfoto="${i}"></label></div>
-  <div class="mloc"><button type="button" class="btn ghost sm" data-mloc="${i}">${m.loc?'Im Plan neu setzen':'Im Plan verorten'}</button>${m.loc?`<span>Verortet in <b>${esc((S.plans.find(p=>p.id===m.loc.planId)||{}).nr||'Plan')}</b> als Nr. ${i+1}</span><button type="button" class="linkbtn" data-mlocdel="${i}">Verortung entfernen</button>`:''}<span style="flex:1"></span><button type="button" class="linkbtn" data-rmmg="${i}">Mangel entfernen</button></div></div>`).join('')||'<p class="note" style="margin:0 0 8px">Keine Mängel.</p>';
+  <div class="mloc"><button type="button" class="btn ghost sm" data-mloc="${i}">${m.loc?'Im Plan neu setzen':'Im Plan verorten'}</button>${m.loc?`<span>Verortet in <b>${esc((planById(m.loc.planId)||{}).nr||'Plan')}</b> als Nr. ${i+1}</span><button type="button" class="linkbtn" data-mlocdel="${i}">Verortung entfernen</button>`:''}<span style="flex:1"></span><button type="button" class="linkbtn" data-rmmg="${i}">Mangel entfernen</button></div></div>`).join('')||'<p class="note" style="margin:0 0 8px">Keine Mängel.</p>';
 }
 const phFig=(f,rm)=>`<figure>${URLS[f.pfad]?`<img src="${esc(URLS[f.pfad])}" alt="Foto" data-zoom="${esc(f.pfad)}">`:'<div class="addph">lädt …</div>'}<button type="button" class="x" ${rm} aria-label="Foto entfernen">×</button></figure>`;
 function dFotos(){
@@ -594,7 +702,7 @@ async function saveAb(){
   if(!E.bauteil){alertIn('Bitte Bauteil / Betonierabschnitt angeben.');return}
   if(!E.plaene.length&&!confirm('Kein Plan zugeordnet. Trotzdem speichern?'))return;
   if((E.ergebnis==='frei')&&offeneMaengel(E).length){alertIn('Es sind noch '+offeneMaengel(E).length+' Mängel offen. „Freigegeben“ geht erst, wenn alle erledigt sind – sonst „Mit Auflagen“ wählen.');return}
-  if(E.ergebnis==='frei'&&CHECKS.some(([k])=>!(E.checks[k]||{}).st)&&!confirm('Nicht alle Prüfpunkte sind bewertet. Trotzdem freigeben?'))return;
+  if(E.ergebnis==='frei'&&checksOf(E).some(([k])=>!(E.checks[k]||{}).st)&&!confirm('Nicht alle Prüfpunkte sind bewertet. Trotzdem freigeben?'))return;
   E.sig1=sigData(1);E.sig2=sigData(2);
   if(!E.nr)E.nr=Math.max(0,...S.ab.filter(x=>x.id!==abId).map(blattNr))+1;
   const btn=$('#aSave');btn.disabled=true;btn.textContent='Speichert …';
@@ -623,14 +731,14 @@ function loadPdfJs(){
     s.onerror=()=>{PDFJS=null;no(new Error('Plananzeige konnte nicht geladen werden'))};document.head.appendChild(s)});
 }
 async function planDoc(pl){
-  const k=pl.fileId;
-  if(!PLANDOC[k])PLANDOC[k]=(async()=>{await loadPdfJs();const {data,error}=await sb.storage.from(STAHL_B).download(k);if(error)throw error;
+  const k=(pl.bucket||STAHL_B)+'/'+pl.fileId;
+  if(!PLANDOC[k])PLANDOC[k]=(async()=>{await loadPdfJs();const {data,error}=await sb.storage.from(pl.bucket||STAHL_B).download(pl.fileId);if(error)throw error;
     return pdfjsLib.getDocument({data:new Uint8Array(await data.arrayBuffer())}).promise})();
   try{return await PLANDOC[k]}catch(e){delete PLANDOC[k];throw e}
 }
 // Planseite einmal in hoher Auflösung (lange Seite ~3000 px) rendern und merken
 async function renderPlan(pl,page=1){
-  const k=pl.fileId+'|'+page;
+  const k=(pl.bucket||STAHL_B)+'/'+pl.fileId+'|'+page;
   if(!RENDER[k])RENDER[k]=(async()=>{const d=await planDoc(pl);const pg=await d.getPage(Math.min(page,d.numPages));const v1=pg.getViewport({scale:1});
     const v=pg.getViewport({scale:Math.min(4,3000/Math.max(v1.width,v1.height))});const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
     const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;
@@ -652,14 +760,14 @@ function planCrop(r,loc,n,done){
 async function openViewer(o){
   V={zoom:0,page:1,...o};
   $('#pT').textContent=o.title||'Plan';$('#pHint').textContent=o.hint||'';
-  const sel=$('#pPlan');sel.innerHTML=V.planIds.map(id=>{const p=S.plans.find(x=>x.id===id);return p?`<option value="${esc(id)}">${esc(p.nr)} · Index ${esc(p.idx||'–')} ${esc(planTitle(p))}</option>`:''}).join('');
+  const sel=$('#pPlan');sel.innerHTML=V.planIds.map(id=>{const p=planById(id);return p?`<option value="${esc(id)}">${isBs(p)?'Blitzschutz ':''}${esc(p.nr)} · Index ${esc(p.idx||'–')} ${esc(planTitle(p))}</option>`:''}).join('');
   sel.value=V.planId;sel.hidden=V.planIds.length<2;
   if(!$('#dlgP').open)$('#dlgP').showModal();
   await drawViewer();
 }
 async function drawViewer(){
-  const pl=S.plans.find(x=>x.id===V.planId),box=$('#pStage');$('#pPage').hidden=true;
-  if(!pl||!pl.fileId){box.innerHTML='<div class="pload">Zu diesem Plan liegt in den Stahllisten keine Datei.</div>';return}
+  const pl=planById(V.planId),box=$('#pStage');$('#pPage').hidden=true;
+  if(!pl||!pl.fileId){box.innerHTML='<div class="pload">Zu diesem Plan liegt keine Datei vor.</div>';return}
   box.innerHTML='<div class="pload">Plan wird geladen …</div>';
   try{
     const r=await renderPlan(pl,V.page);if(!V||V.planId!==pl.id)return;V.r=r;if(!V.zoom)V.zoom=fitZoom();
@@ -678,16 +786,16 @@ function zoomViewer(f){
   st.scrollLeft=cx*w.offsetWidth-st.clientWidth/2;st.scrollTop=cy*w.offsetHeight-st.clientHeight/2;
 }
 const mangelPins=sel=>E.maengel.map((m,i)=>({id:m.id,n:i+1,loc:m.loc,label:m.text,done:m.erledigt,on:i===sel}));
-const planIdsMitDatei=()=>E.plaene.map(p=>p.planId).filter(id=>S.plans.find(x=>x.id===id)?.fileId);
+const planIdsMitDatei=()=>E.plaene.map(p=>p.planId).filter(id=>planById(id)?.fileId);
 function viewerFuerAbnahme(planId){
-  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt in den Stahllisten keine Plan-Datei.');return}
+  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt keine Plan-Datei vor.');return}
   openViewer({planIds:ids,planId:ids.includes(planId)?planId:ids[0],title:'Mängel im Plan',hint:'Auf die Stelle tippen: dort wird ein neuer Mangel angelegt. Auf eine Nummer tippen: zum Mangel springen.',
     pins:()=>mangelPins(-1),
     onPlace:loc=>{E.maengel.push({id:uid(),text:'',ort:'',zust:'',frist:E.beton||'',erledigt:false,fotos:[],loc});$('#dlgP').close();dMaengel();const ins=document.querySelectorAll('#aMaengel [data-mf$="|text"]');const i=ins[ins.length-1];i.scrollIntoView({block:'center'});i.focus()},
     onPin:id=>{$('#dlgP').close();const i=E.maengel.findIndex(m=>m.id===id);const el=document.querySelectorAll('#aMaengel .mg')[i];if(el){el.scrollIntoView({block:'center'});el.querySelector('input').focus()}}});
 }
 function viewerFuerMangel(i){
-  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt in den Stahllisten keine Plan-Datei.');return}
+  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt keine Plan-Datei vor.');return}
   const m=E.maengel[i];
   openViewer({planIds:ids,planId:m.loc&&ids.includes(m.loc.planId)?m.loc.planId:ids[0],page:m.loc?.page||1,title:'Mangel '+(i+1)+' im Plan verorten',hint:'Auf die Stelle des Mangels tippen.',
     pins:()=>mangelPins(i),onPlace:loc=>{m.loc=loc;$('#dlgP').close();dMaengel()},onPin:()=>{}});
@@ -696,7 +804,7 @@ function viewerOffene(aid,mid){
   const a=S.ab.find(x=>x.id===aid),m=a&&(a.maengel||[]).find(x=>x.id===mid);if(!m||!m.loc)return;
   const pins=()=>S.ab.flatMap(x=>(x.maengel||[]).map((y,i)=>({y,x,i}))).filter(o=>!o.y.erledigt&&o.y.loc&&o.y.loc.planId===m.loc.planId)
     .map(o=>({id:o.y.id,n:blattNr(o.x)+'.'+(o.i+1),loc:o.y.loc,label:o.y.text,on:o.y.id===mid}));
-  const pl=S.plans.find(p=>p.id===m.loc.planId);
+  const pl=planById(m.loc.planId);
   openViewer({planIds:[m.loc.planId],planId:m.loc.planId,page:m.loc.page||1,title:'Offene Mängel im Plan '+(pl?pl.nr:''),hint:'Nummer = Blatt-Nr. der Abnahme . Mangel-Nr. Auf eine Nummer tippen öffnet die Abnahme.',
     pins,onPin:id=>{const ab=S.ab.find(x=>(x.maengel||[]).some(y=>y.id===id));$('#dlgP').close();if(ab){abId=ab.id;openDlg(ab,ab.id)}}});
 }
@@ -783,10 +891,11 @@ async function buildPdf(a){
   const sec=(label,h=40)=>{Y+=7;need(h);Y=rbar(Y,label)+2};
 
   // Pläne
-  sec('Pläne (aus der Stahlliste)');
+  const pls0=a.plaene||[];
+  sec(pls0.some(p=>p.art==='blitz')?'Pläne (Bewehrung aus der Stahlliste, Blitzschutz)':'Pläne (aus der Stahlliste)');
   const pls=a.plaene||[];
   table([{t:'Plan-Nr.',w:120,b:1},{t:'Index',w:40,al:'c'},{t:'Planstand',w:58},{t:'Inhalt',w:222},{t:'Stahl kg',w:70,al:'r'}],
-    pls.length?pls.map(p=>[p.nr,p.idx||'-',STAND_NAME[p.stand]||'',p.title||'',p.kg?fmt(p.kg,1):'']):[['','','','','']]);
+    pls.length?pls.map(p=>[p.nr,p.idx||'-',STAND_NAME[p.stand]||'',(p.art==='blitz'?'Blitzschutz'+(p.title?': ':''):'')+(p.title||''),p.kg?fmt(p.kg,1):'']):[['','','','','']]);
   const kgSum=sum(pls,p=>p.kg);
   if(pls.length>1&&kgSum){font('bold',8.5);T('Summe '+fmt(kgSum,1)+' kg',R-3,Y+10,{align:'right'});Y+=12}
 
@@ -798,7 +907,7 @@ async function buildPdf(a){
   // Prüfpunkte
   sec('Prüfpunkte',60);
   table([{t:'Prüfpunkt',w:190,b:1},{t:'i. O.',w:34,box:1},{t:'Mangel',w:38,box:1},{t:'entfällt',w:38,box:1},{t:'Bemerkung',w:210}],
-    CHECKS.map(([k,q])=>{const c=(a.checks||{})[k]||{};return[q,c.st==='ok',c.st==='mangel',c.st==='na',c.bem||'']}),{sz:8});
+    checksOf(a).map(([k,q])=>{const c=(a.checks||{})[k]||{};return[q,c.st==='ok',c.st==='mangel',c.st==='na',c.bem||'']}),{sz:8});
 
   // Mängel
   sec('Mängel',50);
@@ -830,13 +939,13 @@ async function buildPdf(a){
   const locM=(a.maengel||[]).map((m,i)=>({m,n:i+1})).filter(x=>x.m.loc),byPlan={};
   locM.forEach(x=>{const k=x.m.loc.planId+'|'+(x.m.loc.page||1);(byPlan[k]=byPlan[k]||[]).push(x)});
   for(const k of Object.keys(byPlan)){
-    const [pid,pg]=k.split('|'),pl=S.plans.find(p=>p.id===pid);if(!pl||!pl.fileId)continue;
+    const [pid,pg]=k.split('|'),pl=planById(pid);if(!pl||!pl.fileId)continue;
     let r;try{r=await renderPlan(pl,+pg)}catch(e){continue}
     const items=byPlan[k],pw=841.89,ph=595.28,M=36;
     doc.addPage('a4','landscape');
     font('bold',15);T('Bewehrungsabnahme',M,34);font('normal',9);T('Blatt-Nr.: '+nr+'    Datum: '+dDE(a.datum)+'    Baustelle: '+(proj.name||''),pw-M,34,{align:'right'});
     hl(40,M,pw-M);doc.setFillColor(...RED);doc.rect(M,46,pw-2*M,13,'F');font('bold',9,[255,255,255]);
-    T('Mängel im Plan '+pl.nr+' · Index '+(pl.idx||'-')+(r.pages>1?' · Seite '+pg:'')+(planTitle(pl)?' · '+planTitle(pl):''),M+3,56);doc.setTextColor(0,0,0);
+    T('Mängel im Plan '+(isBs(pl)?'Blitzschutz ':'')+pl.nr+' · Index '+(pl.idx||'-')+(r.pages>1?' · Seite '+pg:'')+(planTitle(pl)?' · '+planTitle(pl):''),M+3,56);doc.setTextColor(0,0,0);
     const ax=M,ay=64,aw=pw-2*M,ah=ph-ay-40,sc=Math.min(aw/r.w,ah/r.h),iw=r.w*sc,ih=r.h*sc,ix=ax+(aw-iw)/2,iy=ay;
     try{doc.addImage(r.url,'JPEG',ix,iy,iw,ih)}catch(e){}
     doc.setDrawColor(120,120,120);doc.setLineWidth(.4);doc.rect(ix,iy,iw,ih);
@@ -880,7 +989,7 @@ async function pdfAb(a,btn){
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click',async ev=>{
-  if(ev.target.id==='pImg'&&V){const r=ev.target.getBoundingClientRect(),pl=S.plans.find(p=>p.id===V.planId);if(V.onPlace&&pl)V.onPlace({planId:pl.id,idx:pl.idx||'',page:V.page,x:Math.round((ev.clientX-r.left)/r.width*1e4)/1e4,y:Math.round((ev.clientY-r.top)/r.height*1e4)/1e4});return}
+  if(ev.target.id==='pImg'&&V){const r=ev.target.getBoundingClientRect(),pl=planById(V.planId);if(V.onPlace&&pl)V.onPlace({planId:pl.id,idx:pl.idx||'',page:V.page,x:Math.round((ev.clientX-r.left)/r.width*1e4)/1e4,y:Math.round((ev.clientY-r.top)/r.height*1e4)/1e4});return}
   const pin=ev.target.closest('[data-pin]');if(pin&&V){V.onPin&&V.onPin(pin.dataset.pin);return}
   const pz=ev.target.closest('[data-pz]');if(pz){zoomViewer(pz.dataset.pz==='fit'?'fit':+pz.dataset.pz);return}
   const z=ev.target.closest('[data-zoom]');if(z){$('#zImg').src=URLS[z.dataset.zoom]||z.src;$('#dlgZ').showModal();return}
@@ -890,7 +999,11 @@ document.addEventListener('click',async ev=>{
   if(d.filter){S.filter=d.filter;render();return}
   if(d.mview){const [aid,mid]=d.mview.split('|');viewerOffene(aid,mid);return}
   if(d.pdf){const a=S.ab.find(x=>x.id===d.pdf);if(a)pdfAb(a,t);return}
-  if(d.plan){openPlan(S.plans.find(p=>p.id===d.plan));return}
+  if(d.bsedit){const pl=S.bs.find(p=>p.id===d.bsedit);if(pl)openBs('edit',[{nr:pl.nr||'',idx:pl.idx||'',stand:pl.stand||'F',title:pl.title||'',ebene:pl.ebene||ebeneOf(pl)}],pl.id);return}
+  if(t.id==='bDel'&&B){delBs();return}
+  if(t.id==='bsRetry'){loadProject();return}
+  if(t.id==='bsSql'){try{const sql=await (await fetch('supabase-setup.sql',{cache:'no-cache'})).text();await navigator.clipboard.writeText(sql);banner('SQL kopiert – im Supabase SQL Editor ausführen, danach „Erneut prüfen“.','info')}catch(e){window.open('supabase-setup.sql','_blank')}return}
+  if(d.plan){openPlan(planById(d.plan));return}
   if(d.new){abId=crypto.randomUUID();newAbnahme([d.new]);return}
   if(d.open){const a=S.ab.find(x=>x.id===d.open);if(a){abId=a.id;openDlg(a,a.id)}return}
   if(d.selgrp){const ids=d.selgrp.split(',');const allOn=ids.every(i=>S.sel.has(i));ids.forEach(i=>allOn?S.sel.delete(i):S.sel.add(i));render();return}
@@ -903,10 +1016,10 @@ document.addEventListener('click',async ev=>{
   // im Dialog
   if(!E||!t.closest('#dlgA'))return;
   if(d.ck){readForm();const c=E.checks[d.ck]=E.checks[d.ck]||{st:''};c.st=c.st===d.s?'':d.s;
-    if(c.st==='mangel'){const q=CHECKS.find(x=>x[0]===d.ck)[1];if(!E.maengel.some(m=>m.check===d.ck))E.maengel.push({id:uid(),check:d.ck,text:q+': ',ort:'',zust:'',frist:E.beton||'',erledigt:false,fotos:[]});dMaengel()}
+    if(c.st==='mangel'){const q=checksOf(E).find(x=>x[0]===d.ck)[1];if(!E.maengel.some(m=>m.check===d.ck))E.maengel.push({id:uid(),check:d.ck,text:q+': ',ort:'',zust:'',frist:E.beton||'',erledigt:false,fotos:[]});dMaengel()}
     dChecks();if(c.st==='mangel'){const i=$(`#aChecks input[data-cb="${d.ck}"]`);i&&i.focus()}return}
-  if(t.id==='aAllOk'){readForm();CHECKS.forEach(([k])=>{const c=E.checks[k]=E.checks[k]||{st:''};if(!c.st)c.st='ok'});dChecks();return}
-  if(t.id==='aPlanAddBtn'){const id=$('#aPlanAdd').value;const pl=S.plans.find(p=>p.id===id);if(!pl)return;readForm();E.plaene.push(planRef(pl));if(!E.ebene){E.ebene=ebeneOf(pl);$('#a_ebene').value=E.ebene}dPlans();return}
+  if(t.id==='aAllOk'){readForm();checksOf(E).forEach(([k])=>{const c=E.checks[k]=E.checks[k]||{st:''};if(!c.st)c.st='ok'});dChecks();return}
+  if(t.id==='aPlanAddBtn'){const id=$('#aPlanAdd').value;const pl=planById(id);if(!pl)return;readForm();E.plaene.push(planRef(pl));if(!E.ebene){E.ebene=ebeneOf(pl);$('#a_ebene').value=E.ebene}dPlans();return}
   if(d.rmplan!==undefined){readForm();E.plaene.splice(+d.rmplan,1);dPlans();return}
   if(t.id==='aTeilAdd'){readForm();E.teilnehmer.push({rolle:'Prüfingenieur',name:'',firma:''});dTeil();return}
   if(d.rmteil!==undefined){readForm();E.teilnehmer.splice(+d.rmteil,1);dTeil();return}
@@ -930,6 +1043,7 @@ document.addEventListener('change',async ev=>{
   if(d.sel){t.checked?S.sel.add(d.sel):S.sel.delete(d.sel);render();return}
   if(t.id==='pPlan'&&V){V.planId=t.value;V.page=1;V.zoom=0;drawViewer();return}
   if(t.id==='pPage'&&V){V.page=+t.value;drawViewer();return}
+  if(d.bsup!==undefined||d.bsidx){const f=[...t.files];t.value='';if(f.length)bsFiles(f,d.bsidx);return}
   if(!E||!t.closest('#dlgA'))return;
   if(d.afoto!==undefined||d.mfoto!==undefined){
     const files=[...t.files];if(!files.length)return;readForm();
@@ -940,6 +1054,7 @@ document.addEventListener('change',async ev=>{
   if(d.mf&&d.mf.endsWith('|erledigt')){readForm();dMaengel();return}
 });
 $('#fA').addEventListener('submit',e=>{e.preventDefault();saveAb()});
+$('#fB').addEventListener('submit',e=>{e.preventDefault();if(B)saveBs()});
 $('#dlgA').addEventListener('cancel',()=>{cancelDlg()});
 boot();
 }
