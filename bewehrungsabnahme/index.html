@@ -546,12 +546,12 @@ function dMaengel(){
     <label>Zuständig<input data-mf="${i}|zust" value="${esc(m.zust)}" placeholder="Eisenflechter"></label>
     <label>Frist<input type="date" data-mf="${i}|frist" value="${esc(m.frist)}"></label>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);padding-top:22px"><input type="checkbox" data-mf="${i}|erledigt" ${m.erledigt?'checked':''}> erledigt${m.erledigtAm?' am '+esc(dDE(m.erledigtAm)):''}</label>
-  </div><div class="photos">${(m.fotos||[]).map((f,j)=>phFig(f,`data-rmmf="${i}|${j}"`)).join('')}<label class="addph">+ Foto<input type="file" accept="image/*" capture="environment" multiple data-mfoto="${i}"></label></div>
+  </div><div class="photos">${(m.fotos||[]).map((f,j)=>phFig(f,`data-rmmf="${i}|${j}"`)).join('')}<label class="addph">📷 Kamera<input type="file" accept="image/*" capture="environment" multiple data-mfoto="${i}"></label><label class="addph">🖼 Galerie<input type="file" accept="image/*" multiple data-mfoto="${i}"></label></div>
   <div class="mloc"><button type="button" class="btn ghost sm" data-mloc="${i}">${m.loc?'Im Plan neu setzen':'Im Plan verorten'}</button>${m.loc?`<span>Verortet in <b>${esc((S.plans.find(p=>p.id===m.loc.planId)||{}).nr||'Plan')}</b> als Nr. ${i+1}</span><button type="button" class="linkbtn" data-mlocdel="${i}">Verortung entfernen</button>`:''}<span style="flex:1"></span><button type="button" class="linkbtn" data-rmmg="${i}">Mangel entfernen</button></div></div>`).join('')||'<p class="note" style="margin:0 0 8px">Keine Mängel.</p>';
 }
 const phFig=(f,rm)=>`<figure>${URLS[f.pfad]?`<img src="${esc(URLS[f.pfad])}" alt="Foto" data-zoom="${esc(f.pfad)}">`:'<div class="addph">lädt …</div>'}<button type="button" class="x" ${rm} aria-label="Foto entfernen">×</button></figure>`;
 function dFotos(){
-  $('#aFotos').innerHTML=(E.fotos||[]).map((f,j)=>phFig(f,`data-rmf="${j}"`)).join('')+'<label class="addph">+ Foto<input type="file" accept="image/*" capture="environment" multiple id="aFotoIn"></label>';
+  $('#aFotos').innerHTML=(E.fotos||[]).map((f,j)=>phFig(f,`data-rmf="${j}"`)).join('')+'<label class="addph">📷 Kamera<input type="file" accept="image/*" capture="environment" multiple data-afoto="1"></label><label class="addph">🖼 Galerie<input type="file" accept="image/*" multiple data-afoto="1"></label>';
 }
 async function shrink(file){
   const img=await createImageBitmap(file);const sc=Math.min(1,2000/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
@@ -931,11 +931,11 @@ document.addEventListener('change',async ev=>{
   if(t.id==='pPlan'&&V){V.planId=t.value;V.page=1;V.zoom=0;drawViewer();return}
   if(t.id==='pPage'&&V){V.page=+t.value;drawViewer();return}
   if(!E||!t.closest('#dlgA'))return;
-  if(t.id==='aFotoIn'||d.mfoto!==undefined){
+  if(d.afoto!==undefined||d.mfoto!==undefined){
     const files=[...t.files];if(!files.length)return;readForm();
     const lbl=t.closest('.addph');if(lbl)lbl.firstChild.textContent='lädt …';
     const ups=await upload(files);
-    if(t.id==='aFotoIn'){E.fotos=(E.fotos||[]).concat(ups);dFotos()}else{const m=E.maengel[+d.mfoto];if(m){m.fotos=(m.fotos||[]).concat(ups)}dMaengel()}
+    if(d.afoto!==undefined){E.fotos=(E.fotos||[]).concat(ups);dFotos()}else{const m=E.maengel[+d.mfoto];if(m){m.fotos=(m.fotos||[]).concat(ups)}dMaengel()}
     return}
   if(d.mf&&d.mf.endsWith('|erledigt')){readForm();dMaengel();return}
 });

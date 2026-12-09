@@ -30,7 +30,7 @@ hier aber nie geändert.
   rot offen, grün erledigt. Gespeichert wird Plan, Index, Seite und Lage relativ zur Planseite – ist der Plan
   inzwischen auf neuerem Index, weist das Tool darauf hin. Im Reiter „Offene Mängel“ zeigt „Im Plan“ alle offenen
   Mängel dieses Plans (Nummer = Blatt-Nr..Mangel-Nr.).
-- Übersichtsfotos (am Handy direkt die Kamera, verkleinert auf 2000 px).
+- Übersichtsfotos und Mängelfotos: „Kamera“ (direkt aufnehmen) oder „Galerie“ (vorhandene Bilder auswählen), verkleinert auf 2000 px.
 - Ergebnis: offen (Entwurf) · freigegeben · mit Auflagen · nicht freigegeben. „Freigegeben“ geht nur ohne offene Mängel.
 - Unterschriften Bauleitung/Polier und Abnehmer direkt auf dem Gerät.
 - **PDF zum Ablegen** (im Protokoll und in der Liste „Abnahmen“): A4-Blatt im Stil des Bautagesberichts –
