@@ -50,10 +50,35 @@ create policy "ba abnahmen team" on public.ba_abnahmen
 revoke all on public.ba_abnahmen from anon;
 grant select, insert, update, delete on public.ba_abnahmen to authenticated;
 
--- ---------- Fotos (privater Bucket, max. 20 MB je Datei) ----------
+-- ---------- Blitzschutzpläne (werden im Tool selbst hochgeladen) ----------
+-- projekt = id des Projekts in den Stahllisten; daten = Plan-Nr., Index, Planstand,
+-- Inhalt, Ebene, Datei im Bucket bewehrungsabnahme, frühere Indizes (versionen)
+create table if not exists public.ba_plaene (
+  id            uuid primary key default gen_random_uuid(),
+  projekt       text not null,
+  daten         jsonb not null default '{}'::jsonb,
+  angelegt_am   timestamptz not null default now(),
+  angelegt_von  uuid default auth.uid(),
+  angelegt_mail text default (auth.jwt() ->> 'email'),
+  geaendert_am  timestamptz,
+  geaendert_mail text
+);
+create index if not exists ba_plaene_projekt on public.ba_plaene (projekt);
+drop trigger if exists ba_plaene_stempel on public.ba_plaene;
+create trigger ba_plaene_stempel before update on public.ba_plaene
+  for each row execute function public.ba_stempel();
+
+alter table public.ba_plaene enable row level security;
+drop policy if exists "ba plaene team" on public.ba_plaene;
+create policy "ba plaene team" on public.ba_plaene
+  for all to authenticated using (public.tools_berechtigt()) with check (public.tools_berechtigt());
+revoke all on public.ba_plaene from anon;
+grant select, insert, update, delete on public.ba_plaene to authenticated;
+
+-- ---------- Fotos und Blitzschutzpläne (privater Bucket, max. 50 MB je Datei) ----------
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('bewehrungsabnahme', 'bewehrungsabnahme', false, 20971520)
-on conflict (id) do update set public = false, file_size_limit = 20971520;
+values ('bewehrungsabnahme', 'bewehrungsabnahme', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = 52428800;
 
 drop policy if exists "ba fotos lesen"    on storage.objects;
 drop policy if exists "ba fotos anlegen"  on storage.objects;
