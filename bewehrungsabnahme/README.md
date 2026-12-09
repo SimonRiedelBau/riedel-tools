@@ -24,13 +24,20 @@ hier aber nie geändert.
   Dübelleisten, Anschlussbewehrung, Einbauteile, Arbeitsfugen, Biegeformen, Lagestabilität, Sauberkeit) je
   i. O. / Mangel / entfällt mit Bemerkung. „Mangel“ legt automatisch einen Mangel an.
 - Mängel mit Ort, Zuständigkeit, Frist, Fotos und „erledigt“.
+- **Mängel im Plan verorten**: Der Plan aus den Stahllisten öffnet sich direkt im Tool (pdf.js, Zoom, ganzer Plan).
+  Tippen auf eine Stelle legt dort einen neuen Mangel an („+ Mangel im Plan“ oder „Mängel im Plan“ beim Plan);
+  vorhandene Mängel lassen sich mit „Im Plan verorten“ nachträglich setzen. Nummern im Plan = Mangel-Nr.,
+  rot offen, grün erledigt. Gespeichert wird Plan, Index, Seite und Lage relativ zur Planseite – ist der Plan
+  inzwischen auf neuerem Index, weist das Tool darauf hin. Im Reiter „Offene Mängel“ zeigt „Im Plan“ alle offenen
+  Mängel dieses Plans (Nummer = Blatt-Nr..Mangel-Nr.).
 - Übersichtsfotos (am Handy direkt die Kamera, verkleinert auf 2000 px).
 - Ergebnis: offen (Entwurf) · freigegeben · mit Auflagen · nicht freigegeben. „Freigegeben“ geht nur ohne offene Mängel.
 - Unterschriften Bauleitung/Polier und Abnehmer direkt auf dem Gerät.
 - **PDF zum Ablegen** (im Protokoll und in der Liste „Abnahmen“): A4-Blatt im Stil des Bautagesberichts –
   Logo-Kasten, Blatt-Nr., Datum, Baustelle/Bau-Nr., rote Abschnittsbalken für Pläne, Teilnehmer, Prüfpunkte
   (Kästchen i. O. / Mangel / entfällt), Mängel, Ergebnis und Unterschriften auf einer Seite; Fotos als Anhang
-  (zwei je Zeile). Dateiname `Bewehrungsabnahme_007_2026-12-09_Bodenplatte-BA-2.pdf`.
+  (zwei je Zeile). Verortete Mängel: je Plan eine Querseite „Mängel im Plan“ mit Nummern und eine Seite mit
+  vergrößerten Ausschnitten je Mangel. Dateiname `Bewehrungsabnahme_007_2026-12-09_Bodenplatte-BA-2.pdf`.
 - **Blatt-Nr.**: fortlaufend je Projekt, wird beim ersten Speichern vergeben.
 - `assets/vendor/jspdf.umd.min.js` (jsPDF 2.5.1) wird erst beim Erstellen des PDFs geladen.
 

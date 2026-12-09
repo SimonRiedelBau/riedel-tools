@@ -138,6 +138,18 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .card.frei{border-left-color:var(--ok)}.card.auflagen{border-left-color:var(--warn)}.card.nicht{border-left-color:var(--red)}.card.entwurf{border-left-style:dashed}
 .selbar{position:sticky;bottom:0;background:var(--ink);color:var(--bg);padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px;z-index:3}
 .selbar .btn{border-color:var(--bg)}
+#dlgP{width:calc(100vw - 12px);max-width:none;max-height:calc(100dvh - 12px)}
+#dlgP .dh{flex-wrap:wrap;padding:10px 12px}
+#dlgP .dh select{width:auto;max-width:100%;min-height:38px;padding:4px 8px;font-size:15px}
+.pstage{height:calc(100dvh - 140px);overflow:auto;background:#5b6064;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pwrap{position:relative;margin:0 auto}
+.pwrap img{display:block;width:100%;height:auto;cursor:crosshair;user-select:none;-webkit-user-select:none}
+.pin{position:absolute;transform:translate(-50%,-50%);min-width:28px;height:28px;padding:0 5px;border-radius:14px;background:var(--red);color:#fff;border:2px solid #fff;font:700 13px/24px var(--sans);box-shadow:0 1px 5px rgba(0,0,0,.55);cursor:pointer;white-space:nowrap}
+.pin.done{background:var(--ok)}
+.pin.on{outline:3px solid #FFD400;z-index:2}
+.pload{color:#fff;padding:48px 20px;text-align:center}
+.phint{padding:6px 12px;font-size:14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.mloc{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:14px}
 @media(max-width:600px){.wrap{padding:14px 12px 48px}.hd{grid-template-columns:minmax(0,1fr)}.big{text-align:left}table{font-size:14px}th,td{padding:6px 4px}
   .stack thead{display:none}.stack tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding-block:8px;border-bottom:1px solid var(--line)}.stack tr.grp{display:table-row}.stack td{border:0;padding:1px 0}.stack td.c0{grid-row:span 4}.stack td.n{text-align:left}
   .fg .w2{grid-column:1/-1}nav.tabs button{padding:10px 10px}.db{padding:12px}fieldset{padding:10px}}
@@ -192,7 +204,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 
     <fieldset><legend>Mängel</legend>
       <div id="aMaengel"></div>
-      <button type="button" class="btn ghost sm" id="aMgAdd">+ Mangel</button>
+      <div class="row"><button type="button" class="btn ghost sm" id="aMgAdd">+ Mangel</button><button type="button" class="btn ghost sm" id="aMgPlan">+ Mangel im Plan</button></div>
     </fieldset>
 
     <fieldset><legend>Fotos</legend>
@@ -220,6 +232,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
   <div class="df"><button type="button" class="btn red" id="aDel" hidden>Löschen</button><button type="button" class="btn ghost" id="aPrint" hidden>PDF zum Ablegen</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn" id="aSave">Speichern</button></div>
 </form></dialog>
 
+<dialog id="dlgP"><div class="dh"><h2 style="margin:0;font-size:22px" id="pT">Plan</h2><select id="pPlan" aria-label="Plan"></select><select id="pPage" aria-label="Seite" hidden></select><span style="flex:1"></span><div class="row" style="gap:6px"><button type="button" class="btn ghost sm" data-pz="0.67" aria-label="Verkleinern">−</button><button type="button" class="btn ghost sm" data-pz="1.5" aria-label="Vergrößern">+</button><button type="button" class="btn ghost sm" data-pz="fit">Ganzer Plan</button><button type="button" class="btn sm" data-close>Schließen</button></div></div><div class="phint" id="pHint"></div><div class="pstage" id="pStage"></div></dialog>
 <dialog id="dlgZ"><div class="dh"><h2 style="margin:0" id="zT">Foto</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div><div class="db"><img id="zImg" class="zoom" alt="Foto"></div></dialog>
 
 <script>
@@ -430,7 +443,7 @@ function rMaengel(){
     <td><button class="linkbtn" data-open="${esc(a.id)}">${esc(a.bauteil||'Abnahme')}</button><div class="sub">${esc(dDE(a.datum))} · ${(a.plaene||[]).map(p=>esc(p.nr)).join(', ')}</div></td>
     <td class="n" style="${m.frist&&m.frist<t?'color:var(--red);font-weight:700':''}">${esc(dDE(m.frist))||'–'}</td>
     <td><div class="photos" style="margin:0">${(m.fotos||[]).map(f=>URLS[f.pfad]?`<figure><img src="${esc(URLS[f.pfad])}" alt="Mangelfoto" data-zoom="${esc(f.pfad)}" style="width:56px;height:56px"></figure>`:'').join('')}</div></td>
-    <td style="text-align:right"><button class="btn sm" data-erl="${esc(a.id)}|${esc(m.id)}">Erledigt</button></td></tr>`).join('')}</tbody></table></div></div>`;
+    <td style="text-align:right;white-space:nowrap">${m.loc?`<button class="btn ghost sm" data-mview="${esc(a.id)}|${esc(m.id)}">Im Plan</button> `:''}<button class="btn sm" data-erl="${esc(a.id)}|${esc(m.id)}">Erledigt</button></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- Abnahme-Dialog ---------- */
@@ -493,7 +506,7 @@ function dPlans(){
       ${!pl?'<div class="sub" style="color:var(--red)">Plan ist in den Stahllisten nicht mehr vorhanden.</div>':''}
       ${neu?`<div class="sub" style="color:var(--red);font-weight:600">In den Stahllisten liegt inzwischen ${esc(STAND_NAME[cur.stand]||'')} Index ${esc(cur.idx||'–')} – Bewehrung neu prüfen.</div>`:''}
       ${p.stand==='V'&&!neu?'<div class="sub" style="color:var(--vorab)">Abnahme gegen Vorabzug.</div>':''}</div>
-      <div class="row" style="gap:6px">${pl&&pl.fileId?`<button type="button" class="btn ghost sm" data-plan="${esc(pl.id)}">Plan öffnen</button>`:''}<button type="button" class="linkbtn" data-rmplan="${i}" style="font-size:14px">entfernen</button></div></div>`}).join('');
+      <div class="row" style="gap:6px">${pl&&pl.fileId?`<button type="button" class="btn ghost sm" data-mplanv="${esc(pl.id)}">Mängel im Plan</button><button type="button" class="btn ghost sm" data-plan="${esc(pl.id)}">PDF</button>`:''}<button type="button" class="linkbtn" data-rmplan="${i}" style="font-size:14px">entfernen</button></div></div>`}).join('');
   const have=new Set(E.plaene.map(p=>p.planId));
   const rest=S.plans.filter(p=>!have.has(p.id)).sort((a,b)=>(EBENEN.indexOf(ebeneOf(a))-EBENEN.indexOf(ebeneOf(b)))||nsort(a.nr,b.nr));
   $('#aPlanAdd').innerHTML='<option value="">Weiteren Plan aus der Stahlliste wählen …</option>'+rest.map(p=>`<option value="${esc(p.id)}">${esc(ebeneOf(p))} · ${esc(p.nr)} (Ix ${esc(p.idx||'–')}) ${esc(planTitle(p))}</option>`).join('');
@@ -534,7 +547,7 @@ function dMaengel(){
     <label>Frist<input type="date" data-mf="${i}|frist" value="${esc(m.frist)}"></label>
     <label style="display:flex;gap:8px;align-items:center;color:var(--ink);padding-top:22px"><input type="checkbox" data-mf="${i}|erledigt" ${m.erledigt?'checked':''}> erledigt${m.erledigtAm?' am '+esc(dDE(m.erledigtAm)):''}</label>
   </div><div class="photos">${(m.fotos||[]).map((f,j)=>phFig(f,`data-rmmf="${i}|${j}"`)).join('')}<label class="addph">+ Foto<input type="file" accept="image/*" capture="environment" multiple data-mfoto="${i}"></label></div>
-  <div style="text-align:right;margin-top:6px"><button type="button" class="linkbtn" data-rmmg="${i}" style="font-size:14px">Mangel entfernen</button></div></div>`).join('')||'<p class="note" style="margin:0 0 8px">Keine Mängel.</p>';
+  <div class="mloc"><button type="button" class="btn ghost sm" data-mloc="${i}">${m.loc?'Im Plan neu setzen':'Im Plan verorten'}</button>${m.loc?`<span>Verortet in <b>${esc((S.plans.find(p=>p.id===m.loc.planId)||{}).nr||'Plan')}</b> als Nr. ${i+1}</span><button type="button" class="linkbtn" data-mlocdel="${i}">Verortung entfernen</button>`:''}<span style="flex:1"></span><button type="button" class="linkbtn" data-rmmg="${i}">Mangel entfernen</button></div></div>`).join('')||'<p class="note" style="margin:0 0 8px">Keine Mängel.</p>';
 }
 const phFig=(f,rm)=>`<figure>${URLS[f.pfad]?`<img src="${esc(URLS[f.pfad])}" alt="Foto" data-zoom="${esc(f.pfad)}">`:'<div class="addph">lädt …</div>'}<button type="button" class="x" ${rm} aria-label="Foto entfernen">×</button></figure>`;
 function dFotos(){
@@ -598,6 +611,94 @@ async function saveAb(){
 async function cancelDlg(){
   if(newUploads.length){sb.storage.from(BUCKET).remove(newUploads).catch(()=>{});newUploads=[]}
   removed=[];
+}
+
+/* ---------- Mängel im Plan verorten (Plan-PDF aus den Stahllisten, gerendert mit pdf.js) ---------- */
+// Verortung je Mangel: loc = {planId, idx, page, x, y}; x/y relativ zur Planseite (0…1), unabhängig vom Zoom.
+let PDFJS=null,V=null;const PLANDOC={},RENDER={};
+function loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve();
+  return PDFJS=PDFJS||new Promise((ok,no)=>{const s=document.createElement('script');s.src='../stahllisten/vendor/pdf.min.js';
+    s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='../stahllisten/vendor/pdf.worker.min.js';ok()};
+    s.onerror=()=>{PDFJS=null;no(new Error('Plananzeige konnte nicht geladen werden'))};document.head.appendChild(s)});
+}
+async function planDoc(pl){
+  const k=pl.fileId;
+  if(!PLANDOC[k])PLANDOC[k]=(async()=>{await loadPdfJs();const {data,error}=await sb.storage.from(STAHL_B).download(k);if(error)throw error;
+    return pdfjsLib.getDocument({data:new Uint8Array(await data.arrayBuffer())}).promise})();
+  try{return await PLANDOC[k]}catch(e){delete PLANDOC[k];throw e}
+}
+// Planseite einmal in hoher Auflösung (lange Seite ~3000 px) rendern und merken
+async function renderPlan(pl,page=1){
+  const k=pl.fileId+'|'+page;
+  if(!RENDER[k])RENDER[k]=(async()=>{const d=await planDoc(pl);const pg=await d.getPage(Math.min(page,d.numPages));const v1=pg.getViewport({scale:1});
+    const v=pg.getViewport({scale:Math.min(4,3000/Math.max(v1.width,v1.height))});const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;
+    return{c,w:c.width,h:c.height,pages:d.numPages,url:c.toDataURL('image/jpeg',.85)}})();
+  try{return await RENDER[k]}catch(e){delete RENDER[k];throw e}
+}
+// Ausschnitt um einen Punkt mit Markierung (für das PDF)
+function planCrop(r,loc,n,done){
+  const cw=Math.round(Math.max(r.w,r.h)*.2),ch=Math.round(cw*.7);
+  let sx=Math.round(loc.x*r.w-cw/2),sy=Math.round(loc.y*r.h-ch/2);sx=Math.max(0,Math.min(r.w-cw,sx));sy=Math.max(0,Math.min(r.h-ch,sy));
+  const o=document.createElement('canvas');o.width=900;o.height=630;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,900,630);
+  g.drawImage(r.c,sx,sy,Math.min(cw,r.w),Math.min(ch,r.h),0,0,900*Math.min(cw,r.w)/cw,630*Math.min(ch,r.h)/ch);
+  const px=(loc.x*r.w-sx)*900/cw,py=(loc.y*r.h-sy)*630/ch;
+  const col=done?'#2E7D4F':'#CC0000';g.lineWidth=4;g.strokeStyle=col;g.beginPath();g.arc(px,py,34,0,7);g.stroke();
+  g.fillStyle=col;g.beginPath();g.arc(px+30,py-30,20,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke();
+  g.fillStyle='#fff';g.font='bold 22px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(String(n),px+30,py-29);
+  return{d:o.toDataURL('image/jpeg',.85),sz:{w:900,h:630}};
+}
+async function openViewer(o){
+  V={zoom:0,page:1,...o};
+  $('#pT').textContent=o.title||'Plan';$('#pHint').textContent=o.hint||'';
+  const sel=$('#pPlan');sel.innerHTML=V.planIds.map(id=>{const p=S.plans.find(x=>x.id===id);return p?`<option value="${esc(id)}">${esc(p.nr)} · Index ${esc(p.idx||'–')} ${esc(planTitle(p))}</option>`:''}).join('');
+  sel.value=V.planId;sel.hidden=V.planIds.length<2;
+  if(!$('#dlgP').open)$('#dlgP').showModal();
+  await drawViewer();
+}
+async function drawViewer(){
+  const pl=S.plans.find(x=>x.id===V.planId),box=$('#pStage');$('#pPage').hidden=true;
+  if(!pl||!pl.fileId){box.innerHTML='<div class="pload">Zu diesem Plan liegt in den Stahllisten keine Datei.</div>';return}
+  box.innerHTML='<div class="pload">Plan wird geladen …</div>';
+  try{
+    const r=await renderPlan(pl,V.page);if(!V||V.planId!==pl.id)return;V.r=r;if(!V.zoom)V.zoom=fitZoom();
+    if(r.pages>1){$('#pPage').innerHTML=Array.from({length:r.pages},(_,i)=>`<option value="${i+1}" ${V.page===i+1?'selected':''}>Seite ${i+1}</option>`).join('');$('#pPage').hidden=false}
+    box.innerHTML=`<div class="pwrap" id="pWrap" style="width:${V.zoom*100}%"><img src="${r.url}" alt="Plan ${esc(pl.nr)}" draggable="false" id="pImg">${pinsHtml()}</div>`;
+    const old=V.pins().find(p=>p.on&&p.loc&&p.loc.planId===pl.id);
+    if(old&&old.loc.idx!=null&&String(old.loc.idx)!==String(pl.idx||''))$('#pHint').textContent=(V.hint||'')+' Achtung: verortet auf Index '+(old.loc.idx||'–')+', jetzt Index '+(pl.idx||'–')+'.';
+  }catch(e){box.innerHTML='<div class="pload">Plan konnte nicht geladen werden: '+esc(errMsg(e))+'</div>'}
+}
+function pinsHtml(){return V.pins().filter(p=>p.loc&&p.loc.planId===V.planId&&(p.loc.page||1)===V.page).map(p=>`<button type="button" class="pin${p.done?' done':''}${p.on?' on':''}" style="left:${p.loc.x*100}%;top:${p.loc.y*100}%" data-pin="${esc(p.id)}" title="${esc(p.label||'')}">${esc(p.n)}</button>`).join('')}
+function fitZoom(){const st=$('#pStage');return V&&V.r&&st.clientWidth?Math.min(1,(st.clientHeight-4)*V.r.w/V.r.h/st.clientWidth):1}
+function zoomViewer(f){
+  const st=$('#pStage'),w=$('#pWrap');if(!w)return;
+  const cx=(st.scrollLeft+st.clientWidth/2)/w.offsetWidth,cy=(st.scrollTop+st.clientHeight/2)/w.offsetHeight;
+  const fz=fitZoom();V.zoom=f==='fit'?fz:Math.max(fz,Math.min(8,V.zoom*f));w.style.width=V.zoom*100+'%';
+  st.scrollLeft=cx*w.offsetWidth-st.clientWidth/2;st.scrollTop=cy*w.offsetHeight-st.clientHeight/2;
+}
+const mangelPins=sel=>E.maengel.map((m,i)=>({id:m.id,n:i+1,loc:m.loc,label:m.text,done:m.erledigt,on:i===sel}));
+const planIdsMitDatei=()=>E.plaene.map(p=>p.planId).filter(id=>S.plans.find(x=>x.id===id)?.fileId);
+function viewerFuerAbnahme(planId){
+  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt in den Stahllisten keine Plan-Datei.');return}
+  openViewer({planIds:ids,planId:ids.includes(planId)?planId:ids[0],title:'Mängel im Plan',hint:'Auf die Stelle tippen: dort wird ein neuer Mangel angelegt. Auf eine Nummer tippen: zum Mangel springen.',
+    pins:()=>mangelPins(-1),
+    onPlace:loc=>{E.maengel.push({id:uid(),text:'',ort:'',zust:'',frist:E.beton||'',erledigt:false,fotos:[],loc});$('#dlgP').close();dMaengel();const ins=document.querySelectorAll('#aMaengel [data-mf$="|text"]');const i=ins[ins.length-1];i.scrollIntoView({block:'center'});i.focus()},
+    onPin:id=>{$('#dlgP').close();const i=E.maengel.findIndex(m=>m.id===id);const el=document.querySelectorAll('#aMaengel .mg')[i];if(el){el.scrollIntoView({block:'center'});el.querySelector('input').focus()}}});
+}
+function viewerFuerMangel(i){
+  const ids=planIdsMitDatei();if(!ids.length){alertIn('Zu den Plänen dieser Abnahme liegt in den Stahllisten keine Plan-Datei.');return}
+  const m=E.maengel[i];
+  openViewer({planIds:ids,planId:m.loc&&ids.includes(m.loc.planId)?m.loc.planId:ids[0],page:m.loc?.page||1,title:'Mangel '+(i+1)+' im Plan verorten',hint:'Auf die Stelle des Mangels tippen.',
+    pins:()=>mangelPins(i),onPlace:loc=>{m.loc=loc;$('#dlgP').close();dMaengel()},onPin:()=>{}});
+}
+function viewerOffene(aid,mid){
+  const a=S.ab.find(x=>x.id===aid),m=a&&(a.maengel||[]).find(x=>x.id===mid);if(!m||!m.loc)return;
+  const pins=()=>S.ab.flatMap(x=>(x.maengel||[]).map((y,i)=>({y,x,i}))).filter(o=>!o.y.erledigt&&o.y.loc&&o.y.loc.planId===m.loc.planId)
+    .map(o=>({id:o.y.id,n:blattNr(o.x)+'.'+(o.i+1),loc:o.y.loc,label:o.y.text,on:o.y.id===mid}));
+  const pl=S.plans.find(p=>p.id===m.loc.planId);
+  openViewer({planIds:[m.loc.planId],planId:m.loc.planId,page:m.loc.page||1,title:'Offene Mängel im Plan '+(pl?pl.nr:''),hint:'Nummer = Blatt-Nr. der Abnahme . Mangel-Nr. Auf eine Nummer tippen öffnet die Abnahme.',
+    pins,onPin:id=>{const ab=S.ab.find(x=>(x.maengel||[]).some(y=>y.id===id));$('#dlgP').close();if(ab){abId=ab.id;openDlg(ab,ab.id)}}});
 }
 
 /* ---------- PDF-Protokoll im Stil des Bautagesberichts (A4, jsPDF) ---------- */
@@ -725,13 +826,35 @@ async function buildPdf(a){
   }
   Y+=70;hl(Y);
 
+  // Anhang: Mängel im Plan – Planseite quer mit Nummern, danach Ausschnitte je Mangel
+  const locM=(a.maengel||[]).map((m,i)=>({m,n:i+1})).filter(x=>x.m.loc),byPlan={};
+  locM.forEach(x=>{const k=x.m.loc.planId+'|'+(x.m.loc.page||1);(byPlan[k]=byPlan[k]||[]).push(x)});
+  for(const k of Object.keys(byPlan)){
+    const [pid,pg]=k.split('|'),pl=S.plans.find(p=>p.id===pid);if(!pl||!pl.fileId)continue;
+    let r;try{r=await renderPlan(pl,+pg)}catch(e){continue}
+    const items=byPlan[k],pw=841.89,ph=595.28,M=36;
+    doc.addPage('a4','landscape');
+    font('bold',15);T('Bewehrungsabnahme',M,34);font('normal',9);T('Blatt-Nr.: '+nr+'    Datum: '+dDE(a.datum)+'    Baustelle: '+(proj.name||''),pw-M,34,{align:'right'});
+    hl(40,M,pw-M);doc.setFillColor(...RED);doc.rect(M,46,pw-2*M,13,'F');font('bold',9,[255,255,255]);
+    T('Mängel im Plan '+pl.nr+' · Index '+(pl.idx||'-')+(r.pages>1?' · Seite '+pg:'')+(planTitle(pl)?' · '+planTitle(pl):''),M+3,56);doc.setTextColor(0,0,0);
+    const ax=M,ay=64,aw=pw-2*M,ah=ph-ay-40,sc=Math.min(aw/r.w,ah/r.h),iw=r.w*sc,ih=r.h*sc,ix=ax+(aw-iw)/2,iy=ay;
+    try{doc.addImage(r.url,'JPEG',ix,iy,iw,ih)}catch(e){}
+    doc.setDrawColor(120,120,120);doc.setLineWidth(.4);doc.rect(ix,iy,iw,ih);
+    items.forEach(({m,n})=>{const cx=ix+m.loc.x*iw,cy=iy+m.loc.y*ih;doc.setFillColor(...(m.erledigt?[46,125,79]:RED));doc.setDrawColor(255,255,255);doc.setLineWidth(1.2);doc.circle(cx,cy,7,'FD');font('bold',8,[255,255,255]);doc.text(String(n),cx,cy+2.8,{align:'center'})});
+    doc.setDrawColor(0,0,0);doc.setTextColor(0,0,0);
+    const alt=items.filter(x=>x.m.loc.idx!=null&&String(x.m.loc.idx)!==String(pl.idx||''));
+    if(alt.length){font('normal',7.5,RED);T('Hinweis: Mangel '+alt.map(x=>x.n).join(', ')+' wurde auf einem älteren Index verortet.',M,ph-30)}
+    // Ausschnitte
+    doc.addPage('a4','portrait');Y=header('Mängel im Plan')+2;Y=rbar(Y,'Ausschnitte im Plan '+pl.nr+' · Index '+(pl.idx||'-'))+8;
+    grid(items.map(({m,n})=>({...planCrop(r,m.loc,n,m.erledigt),t:'Mangel '+n+(m.text?': '+m.text:'')+(m.erledigt?' (erledigt)':'')})),'Mängel im Plan','Ausschnitte (Fortsetzung)',false);
+  }
+
   // Anhang: Fotos (2 je Zeile)
-  if(fotos.length){
-    doc.addPage();Y=header('Anhang Fotos')+2;Y=rbar(Y,'Fotos')+8;
+  function grid(list,pageTitle,contTitle,num){
     const cw=(W-12)/2,mh=200;let col=0,rowH=0;
-    fotos.forEach((f,i)=>{
-      const s=Math.min(cw/f.sz.w,mh/f.sz.h),w=f.sz.w*s,h=f.sz.h*s,cap=wrap((i+1)+'. '+f.t,cw,8).slice(0,2),hh=h+cap.length*10+14;
-      if(col===0&&Y+hh>BOT+20){doc.addPage();Y=header('Anhang Fotos')+2;Y=rbar(Y,'Fotos (Fortsetzung)')+8}
+    list.forEach((f,i)=>{
+      const s=Math.min(cw/f.sz.w,mh/f.sz.h),w=f.sz.w*s,h=f.sz.h*s,cap=wrap((num?(i+1)+'. ':'')+f.t,cw,8).slice(0,2),hh=h+cap.length*10+14;
+      if(col===0&&Y+hh>BOT+20){doc.addPage('a4','portrait');Y=header(pageTitle)+2;Y=rbar(Y,contTitle)+8}
       const x=L+col*(cw+12);
       try{doc.addImage(f.d,/^data:image\/png/.test(f.d)?'PNG':'JPEG',x,Y,w,h)}catch(e){}
       doc.setDrawColor(150,150,150);doc.setLineWidth(.3);doc.rect(x,Y,w,h);
@@ -739,11 +862,13 @@ async function buildPdf(a){
       rowH=Math.max(rowH,hh);col++;if(col===2){col=0;Y+=rowH;rowH=0}
     });
   }
+  if(fotos.length){doc.addPage('a4','portrait');Y=header('Anhang Fotos')+2;Y=rbar(Y,'Fotos')+8;grid(fotos,'Anhang Fotos','Fotos (Fortsetzung)',true)}
 
   // Fußzeile auf jeder Seite
   const n=doc.getNumberOfPages();
-  for(let p=1;p<=n;p++){doc.setPage(p);hl(812,L,R,.35,LG);font('normal',7,[110,110,110]);
-    T('Bewehrungsabnahme Blatt '+nr+' · '+(proj.name||'')+' · '+(a.bauteil||''),L,822);T('Seite '+p+' von '+n,R,822,{align:'right'})}
+  for(let p=1;p<=n;p++){doc.setPage(p);const pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),fl=pw>ph?36:L,fr=pw>ph?pw-36:R;
+    hl(ph-30,fl,fr,.35,LG);font('normal',7,[110,110,110]);
+    T('Bewehrungsabnahme Blatt '+nr+' · '+(proj.name||'')+' · '+(a.bauteil||''),fl,ph-20);T('Seite '+p+' von '+n,fr,ph-20,{align:'right'})}
   return doc;
 }
 async function pdfAb(a,btn){
@@ -755,11 +880,15 @@ async function pdfAb(a,btn){
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click',async ev=>{
+  if(ev.target.id==='pImg'&&V){const r=ev.target.getBoundingClientRect(),pl=S.plans.find(p=>p.id===V.planId);if(V.onPlace&&pl)V.onPlace({planId:pl.id,idx:pl.idx||'',page:V.page,x:Math.round((ev.clientX-r.left)/r.width*1e4)/1e4,y:Math.round((ev.clientY-r.top)/r.height*1e4)/1e4});return}
+  const pin=ev.target.closest('[data-pin]');if(pin&&V){V.onPin&&V.onPin(pin.dataset.pin);return}
+  const pz=ev.target.closest('[data-pz]');if(pz){zoomViewer(pz.dataset.pz==='fit'?'fit':+pz.dataset.pz);return}
   const z=ev.target.closest('[data-zoom]');if(z){$('#zImg').src=URLS[z.dataset.zoom]||z.src;$('#dlgZ').showModal();return}
   const t=ev.target.closest('button,[data-open]');if(!t)return;const d=t.dataset;
   if(d.close!==undefined){const dl=t.closest('dialog');if(dl.id==='dlgA')await cancelDlg();dl.close();return}
   if(d.v){S.view=d.v;render();return}
   if(d.filter){S.filter=d.filter;render();return}
+  if(d.mview){const [aid,mid]=d.mview.split('|');viewerOffene(aid,mid);return}
   if(d.pdf){const a=S.ab.find(x=>x.id===d.pdf);if(a)pdfAb(a,t);return}
   if(d.plan){openPlan(S.plans.find(p=>p.id===d.plan));return}
   if(d.new){abId=crypto.randomUUID();newAbnahme([d.new]);return}
@@ -781,6 +910,10 @@ document.addEventListener('click',async ev=>{
   if(d.rmplan!==undefined){readForm();E.plaene.splice(+d.rmplan,1);dPlans();return}
   if(t.id==='aTeilAdd'){readForm();E.teilnehmer.push({rolle:'Prüfingenieur',name:'',firma:''});dTeil();return}
   if(d.rmteil!==undefined){readForm();E.teilnehmer.splice(+d.rmteil,1);dTeil();return}
+  if(t.id==='aMgPlan'){readForm();viewerFuerAbnahme();return}
+  if(d.mloc!==undefined){readForm();viewerFuerMangel(+d.mloc);return}
+  if(d.mlocdel!==undefined){readForm();delete E.maengel[+d.mlocdel].loc;dMaengel();return}
+  if(d.mplanv){readForm();viewerFuerAbnahme(d.mplanv);return}
   if(t.id==='aMgAdd'){readForm();E.maengel.push({id:uid(),text:'',ort:'',zust:'',frist:E.beton||'',erledigt:false,fotos:[]});dMaengel();const ins=document.querySelectorAll('#aMaengel [data-mf$="|text"]');ins[ins.length-1].focus();return}
   if(d.rmmg!==undefined){readForm();const m=E.maengel[+d.rmmg];if((m.text||(m.fotos||[]).length)&&!confirm('Mangel entfernen?'))return;(m.fotos||[]).forEach(f=>removed.push(f.pfad));E.maengel.splice(+d.rmmg,1);dMaengel();return}
   if(d.rmf!==undefined){readForm();const f=E.fotos.splice(+d.rmf,1)[0];if(f)removed.push(f.pfad);dFotos();return}
@@ -795,6 +928,8 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ev=>{
   const t=ev.target,d=t.dataset;
   if(d.sel){t.checked?S.sel.add(d.sel):S.sel.delete(d.sel);render();return}
+  if(t.id==='pPlan'&&V){V.planId=t.value;V.page=1;V.zoom=0;drawViewer();return}
+  if(t.id==='pPage'&&V){V.page=+t.value;drawViewer();return}
   if(!E||!t.closest('#dlgA'))return;
   if(t.id==='aFotoIn'||d.mfoto!==undefined){
     const files=[...t.files];if(!files.length)return;readForm();
