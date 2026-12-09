@@ -27,8 +27,12 @@ hier aber nie geändert.
 - Übersichtsfotos (am Handy direkt die Kamera, verkleinert auf 2000 px).
 - Ergebnis: offen (Entwurf) · freigegeben · mit Auflagen · nicht freigegeben. „Freigegeben“ geht nur ohne offene Mängel.
 - Unterschriften Bauleitung/Polier und Abnehmer direkt auf dem Gerät.
-- **Protokoll drucken**: Protokoll mit Plänen, Teilnehmern, Prüfpunkten, Mängeln, Ergebnis, Unterschriften und
-  Fotos – im Browser als PDF speichern.
+- **PDF zum Ablegen** (im Protokoll und in der Liste „Abnahmen“): A4-Blatt im Stil des Bautagesberichts –
+  Logo-Kasten, Blatt-Nr., Datum, Baustelle/Bau-Nr., rote Abschnittsbalken für Pläne, Teilnehmer, Prüfpunkte
+  (Kästchen i. O. / Mangel / entfällt), Mängel, Ergebnis und Unterschriften auf einer Seite; Fotos als Anhang
+  (zwei je Zeile). Dateiname `Bewehrungsabnahme_007_2026-12-09_Bodenplatte-BA-2.pdf`.
+- **Blatt-Nr.**: fortlaufend je Projekt, wird beim ersten Speichern vergeben.
+- `assets/vendor/jspdf.umd.min.js` (jsPDF 2.5.1) wird erst beim Erstellen des PDFs geladen.
 
 ## Offene Mängel
 Alle offenen Mängel des Projekts nach Frist, überfällige rot, mit Knopf „Erledigt“.

@@ -217,7 +217,7 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
       </div>
     </fieldset>
   </div>
-  <div class="df"><button type="button" class="btn red" id="aDel" hidden>Löschen</button><button type="button" class="btn ghost" id="aPrint" hidden>Protokoll drucken</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn" id="aSave">Speichern</button></div>
+  <div class="df"><button type="button" class="btn red" id="aDel" hidden>Löschen</button><button type="button" class="btn ghost" id="aPrint" hidden>PDF zum Ablegen</button><span style="flex:1"></span><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn" id="aSave">Speichern</button></div>
 </form></dialog>
 
 <dialog id="dlgZ"><div class="dh"><h2 style="margin:0" id="zT">Foto</h2><button type="button" class="btn ghost sm" data-close>Schließen</button></div><div class="db"><img id="zImg" class="zoom" alt="Foto"></div></dialog>
@@ -411,7 +411,7 @@ function abCard(a){
   const chk=Object.values(a.checks||{}),nOk=chk.filter(c=>c.st==='ok').length,nM=chk.filter(c=>c.st==='mangel').length;
   return`<div class="card ${cls}"><div class="ch" data-open="${esc(a.id)}"><div><h3>${esc(a.bauteil||'Abnahme')}</h3><div class="sub">${esc(dDE(a.datum))}${a.zeit?' '+esc(a.zeit)+' Uhr':''}${a.ebene?' · '+esc(a.ebene):''}${a.art?' · '+esc(a.art):''}</div>
     <div style="margin-top:6px">${pls.map(p=>`<span class="pnr">${esc(p.nr)}</span> <span class="sub">Ix ${esc(p.idx||'–')}</span>${p.stand==='V'?standTag('V'):''}`).join('<span class="sub"> · </span>')}</div></div>
-    <div style="text-align:right"><span class="st ${cls}">${esc(txt)}</span><div class="sub" style="margin-top:4px">${nOk} i. O.${nM?' · '+nM+' Mangel':''}${mg?` · <b style="color:var(--red)">${mg} offen</b>`:''}${(a.fotos||[]).length?' · '+(a.fotos||[]).length+' Fotos':''}</div></div></div></div>`;
+    <div style="text-align:right"><span class="sub">Blatt ${blattNr(a)}</span> <span class="st ${cls}">${esc(txt)}</span><div class="sub" style="margin-top:4px">${nOk} i. O.${nM?' · '+nM+' Mangel':''}${mg?` · <b style="color:var(--red)">${mg} offen</b>`:''}${(a.fotos||[]).length?' · '+(a.fotos||[]).length+' Fotos':''}</div><button type="button" class="btn ghost sm" data-pdf="${esc(a.id)}" style="margin-top:6px">PDF</button></div></div></div>`;
 }
 function rAbnahmen(){
   const box=$('#v-abnahmen');
@@ -583,6 +583,7 @@ async function saveAb(){
   if((E.ergebnis==='frei')&&offeneMaengel(E).length){alertIn('Es sind noch '+offeneMaengel(E).length+' Mängel offen. „Freigegeben“ geht erst, wenn alle erledigt sind – sonst „Mit Auflagen“ wählen.');return}
   if(E.ergebnis==='frei'&&CHECKS.some(([k])=>!(E.checks[k]||{}).st)&&!confirm('Nicht alle Prüfpunkte sind bewertet. Trotzdem freigeben?'))return;
   E.sig1=sigData(1);E.sig2=sigData(2);
+  if(!E.nr)E.nr=Math.max(0,...S.ab.filter(x=>x.id!==abId).map(blattNr))+1;
   const btn=$('#aSave');btn.disabled=true;btn.textContent='Speichert …';
   const {datum,...rest}=E;delete rest.id;Object.keys(rest).filter(k=>k.startsWith('_')).forEach(k=>delete rest[k]);
   try{
@@ -599,36 +600,157 @@ async function cancelDlg(){
   removed=[];
 }
 
-/* ---------- Protokoll zum Drucken ---------- */
-const REPCSS=`body{font:10.5pt/1.4 Arial,Helvetica,sans-serif;color:#111;margin:14mm}h1{font-size:18pt;margin:0 0 2px}h2{font-size:12.5pt;border-bottom:2px solid #111;padding-bottom:2px;margin:16px 0 6px;page-break-after:avoid}table{border-collapse:collapse;width:100%;font-size:9.5pt;margin-bottom:6px}th,td{border:1px solid #888;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right;white-space:nowrap}.kopf td{border:0;padding:1px 10px 1px 0}.erg{font-size:13pt;font-weight:bold;padding:8px 10px;border:2px solid #111;display:inline-block;margin:4px 0}.ok{color:#176b30}.bad{color:#b00}.ph{display:flex;flex-wrap:wrap;gap:6px}.ph figure{margin:0;width:48%;page-break-inside:avoid}.ph img{width:100%;max-height:95mm;object-fit:contain;border:1px solid #999}.ph figcaption{font-size:8.5pt;color:#444}.sig{display:flex;gap:30px;margin-top:18px;page-break-inside:avoid}.sig div{flex:1}.sig img{height:22mm;display:block}.sig p{border-top:1px solid #111;margin:2px 0 0;padding-top:3px;font-size:9pt}.bar{margin-bottom:12px}@media print{body{margin:0}.bar{display:none}}`;
-function protokollHtml(a){
-  const p=S.projects.find(x=>x.id===S.pid)||{},[,ergT]=ERG[a.ergebnis||''];
-  const chk=CHECKS.map(([k,q])=>{const c=(a.checks||{})[k]||{};const s=c.st==='ok'?'<span class="ok">i. O.</span>':c.st==='mangel'?'<span class="bad">Mangel</span>':c.st==='na'?'entfällt':'–';return`<tr><td>${esc(q)}</td><td>${s}</td><td>${esc(c.bem||'')}</td></tr>`}).join('');
-  const mg=(a.maengel||[]);
-  const fotos=[...(a.fotos||[]).map(f=>({f,t:'Übersicht'})),...mg.flatMap((m,i)=>(m.fotos||[]).map(f=>({f,t:'Mangel '+(i+1)+': '+(m.text||'')})))].filter(x=>URLS[x.f.pfad]);
-  return`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Bewehrungsabnahme ${esc(a.bauteil||'')} ${esc(dDE(a.datum))}</title><style>${REPCSS}</style></head><body>
-  <div class="bar"><button onclick="print()">Drucken / als PDF speichern</button></div>
-  <h1>Protokoll Bewehrungsabnahme</h1>
-  <table class="kopf"><tr><td><b>Projekt</b></td><td>${esc(p.name||'')}${p.nr?' · '+esc(p.nr):''}</td><td><b>Datum</b></td><td>${esc(dDE(a.datum))}${a.zeit?' · '+esc(a.zeit)+' Uhr':''}</td></tr>
-  <tr><td><b>Bauteil</b></td><td>${esc(a.bauteil||'')}${a.ebene?' · '+esc(a.ebene):''}${a.lage?' · '+esc(a.lage):''}</td><td><b>Abnahme durch</b></td><td>${esc(a.art||'')}</td></tr>
-  ${a.beton?`<tr><td><b>Geplante Betonage</b></td><td>${esc(dDE(a.beton))}</td><td></td><td></td></tr>`:''}</table>
-  <h2>Pläne</h2><table><thead><tr><th>Plan-Nr.</th><th>Index</th><th>Planstand</th><th>Inhalt</th><th class="n">Stahl kg</th></tr></thead><tbody>${(a.plaene||[]).map(x=>`<tr><td>${esc(x.nr)}</td><td>${esc(x.idx||'–')}</td><td>${esc(STAND_NAME[x.stand]||'')}</td><td>${esc(x.title||'')}</td><td class="n">${x.kg?fmt(x.kg,1):''}</td></tr>`).join('')||'<tr><td colspan="5">–</td></tr>'}</tbody></table>
-  <h2>Teilnehmer</h2><table><thead><tr><th>Rolle</th><th>Name</th><th>Firma</th></tr></thead><tbody>${(a.teilnehmer||[]).filter(t=>t.name||t.firma).map(t=>`<tr><td>${esc(t.rolle)}</td><td>${esc(t.name)}</td><td>${esc(t.firma)}</td></tr>`).join('')||'<tr><td colspan="3">–</td></tr>'}</tbody></table>
-  <h2>Prüfpunkte</h2><table><thead><tr><th style="width:40%">Prüfpunkt</th><th style="width:12%">Befund</th><th>Bemerkung</th></tr></thead><tbody>${chk}</tbody></table>
-  <h2>Mängel</h2>${mg.length?`<table><thead><tr><th>Nr.</th><th>Mangel</th><th>Ort</th><th>Zuständig</th><th>Frist</th><th>Erledigt</th></tr></thead><tbody>${mg.map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.text)}</td><td>${esc(m.ort||'')}</td><td>${esc(m.zust||'')}</td><td>${esc(dDE(m.frist))}</td><td>${m.erledigt?'<span class="ok">ja'+(m.erledigtAm?', '+esc(dDE(m.erledigtAm)):'')+'</span>':'<span class="bad">offen</span>'}</td></tr>`).join('')}</tbody></table>`:'<p>Keine Mängel festgestellt.</p>'}
-  <h2>Ergebnis</h2><div class="erg ${a.ergebnis==='frei'?'ok':a.ergebnis==='nicht'?'bad':''}">${esc(ergT==='Entwurf'?'Abnahme noch nicht abgeschlossen':ergT==='Freigegeben'?'Bewehrung abgenommen – Betonieren freigegeben':ergT==='Mit Auflagen'?'Freigabe mit Auflagen – Betonieren erst nach Beseitigung der Mängel':'Nicht freigegeben – Nachabnahme erforderlich')}</div>
-  ${a.bem?`<p>${esc(a.bem).replace(/\n/g,'<br>')}</p>`:''}
-  <div class="sig"><div>${a.sig1?`<img src="${esc(a.sig1)}" alt="">`:'<div style="height:22mm"></div>'}<p>Bauleitung / Polier Riedel${a.sig1name?': '+esc(a.sig1name):''}</p></div><div>${a.sig2?`<img src="${esc(a.sig2)}" alt="">`:'<div style="height:22mm"></div>'}<p>Abnehmer${a.sig2name?': '+esc(a.sig2name):''}</p></div></div>
-  ${fotos.length?`<h2>Fotos</h2><div class="ph">${fotos.map(x=>`<figure><img src="${esc(URLS[x.f.pfad])}" alt=""><figcaption>${esc(x.t)}</figcaption></figure>`).join('')}</div>`:''}
-  <p style="font-size:8pt;color:#666;margin-top:14px">Erstellt mit Riedel-Tools · Bewehrungsabnahme · ${esc(new Date().toLocaleString('de-DE'))}${a._mail?' · angelegt von '+esc(a._mail):''}</p>
-  </body></html>`;
+/* ---------- PDF-Protokoll im Stil des Bautagesberichts (A4, jsPDF) ---------- */
+// Aufbau wie das Bautagebuch: Logo-Kasten oben rechts, großer Titel, Blatt-Nr./Datum, Baustelle/Bau-Nr.,
+// rote Balken mit weißer Schrift als Abschnitte, Kästchen mit rotem Haken, Unterschriftenzeile.
+let jsPdfP=null,logoP=null;
+function loadJsPdf(){
+  if(window.jspdf)return Promise.resolve();
+  return jsPdfP=jsPdfP||new Promise((ok,no)=>{const s=document.createElement('script');s.src='../assets/vendor/jspdf.umd.min.js';s.onload=ok;s.onerror=()=>{jsPdfP=null;no(new Error('PDF-Bibliothek konnte nicht geladen werden'))};document.head.appendChild(s)});
 }
-async function printAb(a){
-  const w=window.open('','_blank');
+const blobToData=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
+async function urlToData(u){try{const r=await fetch(u);if(!r.ok)return null;return await blobToData(await r.blob())}catch(e){return null}}
+function logoData(){return logoP=logoP||urlToData('../assets/logo-riedel.png')}
+function imgSize(src){return new Promise(ok=>{const i=new Image();i.onload=()=>ok({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>ok(null);i.src=src})}
+// Standardschrift im PDF kennt nur Westeuropäisch (Latin-1) – Typografie-Zeichen ersetzen
+const pdfTxt=v=>String(v??'').replace(/[–—−]/g,'-').replace(/[„“”]/g,'"').replace(/[‘’‚]/g,"'").replace(/…/g,'...').replace(/≥/g,'>=').replace(/≤/g,'<=').replace(/²/g,'²').replace(/[^\n\x20-\x7E\xA0-\xFF]/g,'?');
+const blattNr=a=>a.nr||(()=>{const all=[...S.ab].sort((x,y)=>(x.datum+(x.zeit||'')+x.id).localeCompare(y.datum+(y.zeit||'')+y.id));const i=all.findIndex(x=>x.id===a.id);return i>=0?i+1:all.length+1})();
+const pdfName=a=>('Bewehrungsabnahme_'+String(blattNr(a)).padStart(3,'0')+'_'+(a.datum||'')+'_'+(a.bauteil||'').replace(/[^A-Za-z0-9ÄÖÜäöüß]+/g,'-').replace(/^-|-$/g,'').slice(0,40)).replace(/_$/,'')+'.pdf';
+
+async function buildPdf(a){
+  await loadJsPdf();
+  const proj=S.projects.find(x=>x.id===S.pid)||{};
+  const logo=await logoData();
   await signAll(fotoPaths(a));
-  const html=protokollHtml(a);
-  if(w){w.document.open();w.document.write(html);w.document.close()}
-  else{const u=URL.createObjectURL(new Blob([html],{type:'text/html'}));location.href=u}
+  const fotos=[];
+  for(const x of [...(a.fotos||[]).map(f=>({f,t:'Übersicht'})),...(a.maengel||[]).flatMap((m,i)=>(m.fotos||[]).map(f=>({f,t:'Mangel '+(i+1)+(m.text?': '+m.text:'')})))]){
+    const u=URLS[x.f.pfad];if(!u)continue;const d=await urlToData(u);if(!d)continue;const sz=await imgSize(d);if(sz)fotos.push({...x,d,sz});
+  }
+  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'pt',format:'a4'});
+  const L=56.8,R=566.8,W=R-L,BOT=802,RED=[204,0,0],LG=[220,220,220];
+  const nr=blattNr(a);
+  const font=(st,sz,c)=>{doc.setFont('helvetica',st);doc.setFontSize(sz);const k=c||[0,0,0];doc.setTextColor(k[0],k[1],k[2])};
+  const T=(s,x,y,o)=>doc.text(pdfTxt(s),x,y,o);
+  const hl=(y,x0=L,x1=R,lw=.5,col=[0,0,0])=>{doc.setDrawColor(col[0],col[1],col[2]);doc.setLineWidth(lw);doc.line(x0,y,x1,y);doc.setDrawColor(0,0,0)};
+  const wrap=(s,w,sz)=>{doc.setFontSize(sz);return doc.splitTextToSize(pdfTxt(s||''),w)};
+  function rbar(y,label,bh=12){doc.setFillColor(...RED);doc.rect(L,y,W,bh,'F');font('bold',9,[255,255,255]);T(label,L+3,y+bh-3);doc.setTextColor(0,0,0);return y+bh}
+  function box(x,y,on){doc.setDrawColor(0,0,0);doc.setLineWidth(.6);doc.rect(x,y,7,7);if(on){doc.setFillColor(...RED);doc.rect(x+1.5,y+1.5,4,4,'F')}doc.setFillColor(0,0,0)}
+  function header(titel){
+    doc.setDrawColor(0,0,0);doc.setLineWidth(.5);doc.rect(450.7,18.8,51,51.1);
+    if(logo){try{doc.addImage(logo,'PNG',452.7,20.8,47,47)}catch(e){}}
+    hl(14.3,56.7,566.9);hl(74,56.7,566.9);hl(45.6,56.7,443.3);hl(45.6,509.1,566.9);
+    font('bold',20);T('Bewehrungsabnahme',56.7,68);
+    font('normal',9);T('Blatt-Nr.:  '+nr,310,57);T('Datum:     '+dDE(a.datum),310,68);
+    font('normal',8,[90,90,90]);T('Riedel Bau · Rohbau',56.7,28);if(titel){font('bold',9,RED);T(titel,56.7,39)}
+    font('normal',9);
+    T('Baustelle:',56.7,84);T(proj.name||'',112,84);hl(88,112,564,.35,LG);
+    T('Bau-Nr.:',56.7,99);T([proj.nr,proj.kst&&'KST '+proj.kst].filter(Boolean).join(' · '),106,99);hl(103,106,376,.35,LG);
+    T('Uhrzeit:',383.2,99);T(a.zeit?a.zeit+' Uhr':'',445,99);hl(103,445,563.5,.35,LG);
+    return 112;
+  }
+  let Y=header('');
+  const need=h=>{if(Y+h>BOT){doc.addPage();Y=header('Fortsetzung')+4}};
+
+  // Bauteil
+  font('bold',9);T('Bauteil',L,Y+8);Y+=12;hl(Y);Y+=4;
+  const feld=(lab,val,x,lw,x1)=>{font('normal',9);T(lab,x,Y+9);const vx=x+lw;font('bold',9);const v=doc.splitTextToSize(pdfTxt(val||''),x1-vx-2)[0]||'';doc.text(v,vx,Y+9);hl(Y+12,vx,x1,.35,LG)};
+  feld('Bauteil / Abschnitt:',a.bauteil,L,92,R);Y+=16;
+  feld('Ebene:',a.ebene,L,38,230);feld('Achsen / Lage:',a.lage,238,66,R);Y+=16;
+  feld('Geplante Betonage:',dDE(a.beton),L,88,230);Y+=18;
+  font('normal',9);T('Abnahme durch:',L,Y+7);
+  const ARTEN=[['Bauleitung (Eigenkontrolle)','Bauleitung'],['Prüfingenieur','Prüfingenieur'],['Tragwerksplaner','Tragwerksplaner'],['Bauüberwachung Bauherr','Bauüberwachung']];
+  ARTEN.forEach(([k,l],i)=>{const x=135+i*108;box(x,Y,a.art===k);font('normal',9);T(l,x+10,Y+7)});
+  Y+=16;
+
+  // Tabelle mit rotem Kopf
+  function table(cols,rows,opt={}){
+    const hh=9,sz=opt.sz||8.5,lh=sz*1.2;
+    const head=()=>{doc.setFillColor(...RED);doc.rect(L,Y,W,hh,'F');font('normal',6.5,[255,255,255]);let x=L;cols.forEach(c=>{T(c.t,c.al==='r'?x+c.w-3:c.al==='c'?x+c.w/2:x+3,Y+hh-2.4,c.al==='r'?{align:'right'}:c.al==='c'?{align:'center'}:undefined);x+=c.w});doc.setTextColor(0,0,0);Y+=hh};
+    need(hh+16);head();
+    rows.forEach(r=>{
+      const cells=cols.map((c,i)=>c.box?null:wrap(r[i],c.w-6,sz));
+      const h=Math.max(12.5,...cells.map(c=>c?c.length*lh+3.2:0));
+      if(Y+h>BOT){doc.addPage();Y=header('Fortsetzung')+4;head()}
+      doc.setDrawColor(0,0,0);doc.setLineWidth(.5);doc.rect(L,Y,W,h);let x=L;
+      cols.forEach((c,i)=>{if(i)doc.setLineWidth(.4),doc.line(x,Y,x,Y+h);
+        if(c.box)box(x+c.w/2-3.5,Y+(Math.min(h,12.5)-7)/2,!!r[i]);
+        else{font(c.b?'bold':'normal',sz,c.col&&c.col(r)||undefined);cells[i].forEach((ln,j)=>doc.text(ln,c.al==='r'?x+c.w-3:c.al==='c'?x+c.w/2:x+3,Y+lh*(j+1)-.2,c.al==='r'?{align:'right'}:c.al==='c'?{align:'center'}:undefined))}
+        x+=c.w});
+      doc.setTextColor(0,0,0);Y+=h;
+    });
+  }
+  const sec=(label,h=40)=>{Y+=7;need(h);Y=rbar(Y,label)+2};
+
+  // Pläne
+  sec('Pläne (aus der Stahlliste)');
+  const pls=a.plaene||[];
+  table([{t:'Plan-Nr.',w:120,b:1},{t:'Index',w:40,al:'c'},{t:'Planstand',w:58},{t:'Inhalt',w:222},{t:'Stahl kg',w:70,al:'r'}],
+    pls.length?pls.map(p=>[p.nr,p.idx||'-',STAND_NAME[p.stand]||'',p.title||'',p.kg?fmt(p.kg,1):'']):[['','','','','']]);
+  const kgSum=sum(pls,p=>p.kg);
+  if(pls.length>1&&kgSum){font('bold',8.5);T('Summe '+fmt(kgSum,1)+' kg',R-3,Y+10,{align:'right'});Y+=12}
+
+  // Teilnehmer
+  sec('Teilnehmer');
+  const tn=(a.teilnehmer||[]).filter(t=>t.name||t.firma);
+  table([{t:'Rolle',w:130},{t:'Name',w:200},{t:'Firma',w:180}],(tn.length?tn.map(t=>[t.rolle,t.name,t.firma]):[]).concat([['','',''],['','','']].slice(0,Math.max(1,3-tn.length))));
+
+  // Prüfpunkte
+  sec('Prüfpunkte',60);
+  table([{t:'Prüfpunkt',w:190,b:1},{t:'i. O.',w:34,box:1},{t:'Mangel',w:38,box:1},{t:'entfällt',w:38,box:1},{t:'Bemerkung',w:210}],
+    CHECKS.map(([k,q])=>{const c=(a.checks||{})[k]||{};return[q,c.st==='ok',c.st==='mangel',c.st==='na',c.bem||'']}),{sz:8});
+
+  // Mängel
+  sec('Mängel',50);
+  const mg=a.maengel||[];
+  table([{t:'Nr.',w:24,al:'c'},{t:'Mangel',w:206},{t:'Ort / Achse',w:90},{t:'Zuständig',w:72},{t:'Frist',w:50,al:'c'},{t:'erledigt',w:68,al:'c',col:r=>r[5]&&r[5]!=='offen'?[23,107,48]:r[5]==='offen'?RED:null}],
+    mg.map((m,i)=>[String(i+1),m.text,m.ort,m.zust,dDE(m.frist),m.erledigt?'ja'+(m.erledigtAm?' '+dDE(m.erledigtAm):''):'offen']).concat(mg.length?[]:[['','keine Mängel festgestellt','','','','']]));
+
+  // Ergebnis
+  sec('Ergebnis',70);
+  const ERGS=[['frei','Freigegeben - Betonieren freigegeben'],['auflagen','Freigabe mit Auflagen (nach Beseitigung der Mängel)'],['nicht','Nicht freigegeben - Nachabnahme erforderlich']];
+  Y+=4;ERGS.forEach(([k,l],i)=>{const x=[L,205,400][i];box(x,Y,a.ergebnis===k);font(a.ergebnis===k?'bold':'normal',8.5);const ls=doc.splitTextToSize(pdfTxt(l),[135,180,156][i]);ls.forEach((s,j)=>doc.text(s,x+10,Y+7+j*10))});
+  Y+=26;
+  const bem=wrap(a.bem,W-4,9),LH=14,nB=Math.max(2,bem.length+1);
+  font('bold',9);T('Bemerkung / Auflagen:',L,Y+8);Y+=8;
+  for(let i=0;i<nB;i++){need(LH);const ly=Y+(i+1)*LH;hl(ly,L,R,.3,LG);if(i<bem.length){font('normal',9);doc.text(bem[i],L+2,ly-LH*.35)}}
+  Y+=nB*LH+8;
+
+  // Unterschriften
+  need(76);hl(Y);Y+=4;
+  const sigs=[[L,'Bauleitung / Polier Riedel',a.sig1,a.sig1name],[318,'Abnehmer',a.sig2,a.sig2name]];
+  for(const[x,lab,img,name]of sigs){
+    if(img){try{const sz=await imgSize(img);const h=40,w=sz?Math.min(220,sz.w*h/sz.h):150;doc.addImage(img,'PNG',x,Y,w,h)}catch(e){}}
+    hl(Y+44,x,x+230,.5);font('bold',8);T(lab+':',x,Y+54);font('normal',9);T(name||'',x+(lab.length>12?118:48),Y+54);
+    font('normal',7.5,[90,90,90]);T('Datum: '+dDE(a.datum),x,Y+64);
+  }
+  Y+=70;hl(Y);
+
+  // Anhang: Fotos (2 je Zeile)
+  if(fotos.length){
+    doc.addPage();Y=header('Anhang Fotos')+2;Y=rbar(Y,'Fotos')+8;
+    const cw=(W-12)/2,mh=200;let col=0,rowH=0;
+    fotos.forEach((f,i)=>{
+      const s=Math.min(cw/f.sz.w,mh/f.sz.h),w=f.sz.w*s,h=f.sz.h*s,cap=wrap((i+1)+'. '+f.t,cw,8).slice(0,2),hh=h+cap.length*10+14;
+      if(col===0&&Y+hh>BOT+20){doc.addPage();Y=header('Anhang Fotos')+2;Y=rbar(Y,'Fotos (Fortsetzung)')+8}
+      const x=L+col*(cw+12);
+      try{doc.addImage(f.d,/^data:image\/png/.test(f.d)?'PNG':'JPEG',x,Y,w,h)}catch(e){}
+      doc.setDrawColor(150,150,150);doc.setLineWidth(.3);doc.rect(x,Y,w,h);
+      font('bold',8,RED);cap.forEach((c,j)=>doc.text(c,x,Y+h+10+j*10));doc.setTextColor(0,0,0);
+      rowH=Math.max(rowH,hh);col++;if(col===2){col=0;Y+=rowH;rowH=0}
+    });
+  }
+
+  // Fußzeile auf jeder Seite
+  const n=doc.getNumberOfPages();
+  for(let p=1;p<=n;p++){doc.setPage(p);hl(812,L,R,.35,LG);font('normal',7,[110,110,110]);
+    T('Bewehrungsabnahme Blatt '+nr+' · '+(proj.name||'')+' · '+(a.bauteil||''),L,822);T('Seite '+p+' von '+n,R,822,{align:'right'})}
+  return doc;
+}
+async function pdfAb(a,btn){
+  const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent='PDF wird erstellt …'}
+  try{const doc=await buildPdf(a);doc.save(pdfName(a))}
+  catch(e){const m='PDF konnte nicht erstellt werden: '+errMsg(e);if($('#dlgA').open)alertIn(m);else banner(esc(m))}
+  if(btn){btn.disabled=false;btn.textContent=old}
 }
 
 /* ---------- Ereignisse ---------- */
@@ -638,6 +760,7 @@ document.addEventListener('click',async ev=>{
   if(d.close!==undefined){const dl=t.closest('dialog');if(dl.id==='dlgA')await cancelDlg();dl.close();return}
   if(d.v){S.view=d.v;render();return}
   if(d.filter){S.filter=d.filter;render();return}
+  if(d.pdf){const a=S.ab.find(x=>x.id===d.pdf);if(a)pdfAb(a,t);return}
   if(d.plan){openPlan(S.plans.find(p=>p.id===d.plan));return}
   if(d.new){abId=crypto.randomUUID();newAbnahme([d.new]);return}
   if(d.open){const a=S.ab.find(x=>x.id===d.open);if(a){abId=a.id;openDlg(a,a.id)}return}
@@ -667,7 +790,7 @@ document.addEventListener('click',async ev=>{
     const {error}=await sb.from(T_A).delete().eq('id',abId);if(error){alertIn('Löschen fehlgeschlagen: '+errMsg(error));return}
     const paths=[...fotoPaths(E),...newUploads,...removed];if(paths.length)sb.storage.from(BUCKET).remove(paths).catch(()=>{});
     S.ab=S.ab.filter(x=>x.id!==abId);newUploads=[];removed=[];$('#dlgA').close();render();return}
-  if(t.id==='aPrint'){readForm();printAb({...S.ab.find(x=>x.id===abId),...E,sig1:sigData(1),sig2:sigData(2)});return}
+  if(t.id==='aPrint'){readForm();pdfAb({...S.ab.find(x=>x.id===abId),...E,id:abId,sig1:sigData(1),sig2:sigData(2)},t);return}
 });
 document.addEventListener('change',async ev=>{
   const t=ev.target,d=t.dataset;
