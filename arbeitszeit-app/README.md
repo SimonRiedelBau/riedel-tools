@@ -20,4 +20,4 @@ npm run build   # baut nach ../arbeitszeit/
 
 ## Veröffentlichen
 
-Der Ordner `arbeitszeit/` wird **nicht** eingecheckt. Der GitHub-Pages-Workflow (`.github/workflows/jekyll-gh-pages.yml`) baut die App bei jedem Push und legt sie unter `/arbeitszeit/` ab. Die App ist auch auf der Startseite der Riedel-Tools verlinkt; sie hat ein eigenes Manifest und lässt sich daher als eigene App „Arbeitszeit“ auf den Home-Bildschirm legen.
+Nach jeder Änderung `npm run build` ausführen und den Ordner `arbeitszeit/` **mit einchecken**. GitHub Pages veröffentlicht das Repository ohne eigenen Build-Schritt (neben dem Workflow läuft auch der Pages-Build direkt aus dem Branch), deshalb muss die fertige App im Repo liegen. Die App hat ein eigenes Manifest und lässt sich als eigene App „Arbeitszeit“ auf den Home-Bildschirm legen.
