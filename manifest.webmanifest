@@ -18,6 +18,7 @@
   ],
   "shortcuts": [
     { "name": "Stahllisten", "url": "stahllisten/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Arbeitszeit", "url": "arbeitszeit/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Bautagebuch", "url": "bautagebuch/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Doka-Mietrechnungen", "url": "doka-miete-bfs/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Gerüstmengen-Kalkulator", "url": "geruest-mengenkalkulator/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] }

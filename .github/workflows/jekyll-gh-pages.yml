@@ -1,4 +1,4 @@
-# Sample workflow for building and deploying a Jekyll site to GitHub Pages
+# Riedel-Tools auf GitHub Pages: baut die Arbeitszeit-App (Vite) und danach die Seite mit Jekyll
 name: Deploy Jekyll with GitHub Pages dependencies preinstalled
 
 on:
@@ -28,6 +28,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # Arbeitszeit-App (React + Vite) bauen: Quelle _arbeitszeit/ → Ausgabe arbeitszeit/,
+      # danach übernimmt Jekyll den Ordner wie jedes andere Tool.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: _arbeitszeit/package-lock.json
+      - name: Arbeitszeit-App bauen
+        working-directory: _arbeitszeit
+        run: |
+          npm ci
+          npm test
+          npm run build
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Build with Jekyll
