@@ -1,0 +1,3 @@
+# Build-Ausgabe der Arbeitszeit-App (entsteht im Workflow aus _arbeitszeit/)
+/arbeitszeit/
+node_modules/
