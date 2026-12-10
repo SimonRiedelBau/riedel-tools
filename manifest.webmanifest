@@ -17,6 +17,7 @@
     { "src": "assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Arbeitszeit", "url": "arbeitszeit/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Stahllisten", "url": "stahllisten/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Bautagebuch", "url": "bautagebuch/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Doka-Mietrechnungen", "url": "doka-miete-bfs/", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192" }] },
